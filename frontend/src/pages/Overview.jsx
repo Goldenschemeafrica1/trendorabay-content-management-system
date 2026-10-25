@@ -23,8 +23,7 @@ import {
   ArrowDown,
   Home,
   Edit,
-  Trash2,
-  ChevronRight
+  Trash2
 } from 'lucide-react'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, PieChart, Pie, Cell } from 'recharts'
 import { ThemeContext } from '../contexts/LayoutContexts'
@@ -70,15 +69,6 @@ export default function Overview() {
   // Recent activity
   const [recentActivity, setRecentActivity] = useState([])
 
-  // Homepage data
-  const [homepageData, setHomepageData] = useState({
-    featuredStory: null,
-    latestMagazines: [],
-    featuredStoriesCount: 0,
-    activeAds: 0,
-    lastUpdate: null
-  })
-
   useEffect(() => {
     fetchOverviewData()
   }, [dateRange])
@@ -120,15 +110,6 @@ export default function Overview() {
 
       // Set recent activity
       setRecentActivity(data.recentActivity || [])
-
-      // Set homepage data
-      setHomepageData(data.homepage || {
-        featuredStory: null,
-        latestMagazines: [],
-        featuredStoriesCount: 0,
-        activeAds: 0,
-        lastUpdate: null
-      })
 
       setLoading(false)
     } catch (error) {
@@ -918,179 +899,6 @@ export default function Overview() {
                 No recent activity
               </div>
             )}
-          </div>
-        </div>
-      </div>
-
-      {/* Homepage Overview */}
-      <div style={{
-        background: isDarkMode ? '#1e293b' : 'white',
-        borderRadius: '16px',
-        padding: '24px',
-        border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0'
-      }}>
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          marginBottom: '20px',
-          flexWrap: 'wrap',
-          gap: '16px'
-        }}>
-          <h2 style={{
-            fontSize: '18px',
-            fontWeight: '700',
-            color: isDarkMode ? '#f1f5f9' : '#0f172a'
-          }}>
-            Homepage Overview
-          </h2>
-          <a
-            href="/dashboard/homepage"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '8px 16px',
-              background: '#8b5cf6',
-              color: 'white',
-              borderRadius: '8px',
-              textDecoration: 'none',
-              fontSize: '13px',
-              fontWeight: '600',
-              transition: 'background 0.2s ease'
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.background = '#7c3aed'
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = '#8b5cf6'
-            }}
-          >
-            Manage Homepage
-            <ChevronRight style={{ width: '16px', height: '16px' }} />
-          </a>
-        </div>
-
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-          gap: '16px'
-        }}>
-          <div style={{
-            padding: '16px',
-            background: isDarkMode ? '#0f172a' : '#f8fafc',
-            borderRadius: '10px',
-            border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0'
-          }}>
-            <p style={{
-              fontSize: '12px',
-              color: isDarkMode ? '#94a3b8' : '#64748b',
-              marginBottom: '8px',
-              fontWeight: '500'
-            }}>
-              Featured Story
-            </p>
-            <p style={{
-              fontSize: '14px',
-              fontWeight: '600',
-              color: isDarkMode ? '#f1f5f9' : '#0f172a'
-            }}>
-              {homepageData.featuredStory || 'Not set'}
-            </p>
-          </div>
-
-          <div style={{
-            padding: '16px',
-            background: isDarkMode ? '#0f172a' : '#f8fafc',
-            borderRadius: '10px',
-            border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0'
-          }}>
-            <p style={{
-              fontSize: '12px',
-              color: isDarkMode ? '#94a3b8' : '#64748b',
-              marginBottom: '8px',
-              fontWeight: '500'
-            }}>
-              Latest Magazines
-            </p>
-            <p style={{
-              fontSize: '14px',
-              fontWeight: '600',
-              color: isDarkMode ? '#f1f5f9' : '#0f172a'
-            }}>
-              {homepageData.latestMagazines.length > 0
-                ? homepageData.latestMagazines.join(', ')
-                : 'None'}
-            </p>
-          </div>
-
-          <div style={{
-            padding: '16px',
-            background: isDarkMode ? '#0f172a' : '#f8fafc',
-            borderRadius: '10px',
-            border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0'
-          }}>
-            <p style={{
-              fontSize: '12px',
-              color: isDarkMode ? '#94a3b8' : '#64748b',
-              marginBottom: '8px',
-              fontWeight: '500'
-            }}>
-              Featured Stories
-            </p>
-            <p style={{
-              fontSize: '14px',
-              fontWeight: '600',
-              color: isDarkMode ? '#f1f5f9' : '#0f172a'
-            }}>
-              {homepageData.featuredStoriesCount} stories
-            </p>
-          </div>
-
-          <div style={{
-            padding: '16px',
-            background: isDarkMode ? '#0f172a' : '#f8fafc',
-            borderRadius: '10px',
-            border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0'
-          }}>
-            <p style={{
-              fontSize: '12px',
-              color: isDarkMode ? '#94a3b8' : '#64748b',
-              marginBottom: '8px',
-              fontWeight: '500'
-            }}>
-              Active Ads
-            </p>
-            <p style={{
-              fontSize: '14px',
-              fontWeight: '600',
-              color: isDarkMode ? '#f1f5f9' : '#0f172a'
-            }}>
-              {homepageData.activeAds} active
-            </p>
-          </div>
-
-          <div style={{
-            padding: '16px',
-            background: isDarkMode ? '#0f172a' : '#f8fafc',
-            borderRadius: '10px',
-            border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0'
-          }}>
-            <p style={{
-              fontSize: '12px',
-              color: isDarkMode ? '#94a3b8' : '#64748b',
-              marginBottom: '8px',
-              fontWeight: '500'
-            }}>
-              Last Update
-            </p>
-            <p style={{
-              fontSize: '14px',
-              fontWeight: '600',
-              color: isDarkMode ? '#f1f5f9' : '#0f172a'
-            }}>
-              {homepageData.lastUpdate || 'Never'}
-            </p>
           </div>
         </div>
       </div>

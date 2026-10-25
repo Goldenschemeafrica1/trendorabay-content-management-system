@@ -6,7 +6,6 @@ import Layout from './components/Layout'
 const Login = lazy(() => import('./pages/Login'))
 const Register = lazy(() => import('./pages/Register'))
 const Overview = lazy(() => import('./pages/Overview'))
-const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Stories = lazy(() => import('./pages/Stories'))
 const CreateStory = lazy(() => import('./pages/CreateStory'))
 const EditStory = lazy(() => import('./pages/EditStory'))
@@ -14,6 +13,7 @@ const ViewStory = lazy(() => import('./pages/ViewStory'))
 const Magazines = lazy(() => import('./pages/Magazines'))
 const CreateMagazine = lazy(() => import('./pages/CreateMagazine'))
 const EditMagazine = lazy(() => import('./pages/EditMagazine'))
+const ViewMagazine = lazy(() => import('./pages/ViewMagazine'))
 const Podcasts = lazy(() => import('./pages/Podcasts'))
 const PodcastHosts = lazy(() => import('./pages/PodcastHosts'))
 const PodcastGuests = lazy(() => import('./pages/PodcastGuests'))
@@ -87,8 +87,7 @@ function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/dashboard" element={<Layout />}>
-          <Route index element={<Navigate to="/dashboard/old" replace />} />
-          <Route path="old" element={<Dashboard />} />
+          <Route index element={<Overview />} />
           <Route path="search" element={<SearchResults />} />
           <Route path="stories" element={<Stories />} />
           <Route path="stories/create" element={<CreateStory />} />
@@ -96,6 +95,7 @@ function App() {
           <Route path="stories/view/:id" element={<ViewStory />} />
           <Route path="magazines" element={<Magazines />} />
           <Route path="magazines/create" element={<CreateMagazine />} />
+          <Route path="magazines/view/:id" element={<ViewMagazine />} />
           <Route path="magazines/edit/:id" element={<EditMagazine />} />
           <Route path="podcasts" element={
             <ProtectedRoute allowedRoles={['superadmin']}>

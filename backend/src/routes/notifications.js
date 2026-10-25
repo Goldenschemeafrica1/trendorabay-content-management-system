@@ -109,12 +109,12 @@ router.get('/counts', authenticate, isAdmin, async (req, res) => {
       console.error('Error fetching order count:', error);
     }
 
-    // Get unread security events
+    // Get recent security events (last 24 hours)
     try {
       const [securityEventRows] = await db.query(`
         SELECT COUNT(*) as count
         FROM security_events
-        WHERE resolved = false OR resolved = 0
+        WHERE created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)
       `);
       securityEventCount = securityEventRows[0]?.count || 0;
     } catch (error) {
