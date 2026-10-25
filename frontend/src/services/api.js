@@ -71,9 +71,9 @@ const CRITICAL_ENDPOINTS = [
   '/security/audit-logs'
 ];
 
-// Simple in-memory cache with 1-minute TTL (reduced from 5 minutes)
+// Simple in-memory cache with 5-minute TTL
 const cache = new Map();
-const CACHE_TTL = 1 * 60 * 1000; // 1 minute
+const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 
 // Track if a token refresh is in progress
 let isRefreshing = false;
