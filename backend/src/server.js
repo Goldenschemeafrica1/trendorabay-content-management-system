@@ -21,6 +21,25 @@ app.use(helmet({
   crossOriginResourcePolicy: { policy: "cross-origin" }
 }));
 
+// Log security headers
+app.use((req, res, next) => {
+  const securityHeaders = {
+    'x-frame-options': req.headers['x-frame-options'],
+    'x-content-type-options': req.headers['x-content-type-options'],
+    'x-xss-protection': req.headers['x-xss-protection'],
+    'strict-transport-security': req.headers['strict-transport-security'],
+    'content-security-policy': req.headers['content-security-policy']
+  };
+  
+  // Log if any security headers are missing
+  const missingHeaders = Object.keys(securityHeaders).filter(key => !securityHeaders[key]);
+  if (missingHeaders.length > 0 && process.env.NODE_ENV === 'development') {
+    console.log('Missing security headers:', missingHeaders);
+  }
+  
+  next();
+});
+
 // Custom CSP middleware
 app.use(cspMiddleware);
 
@@ -41,13 +60,13 @@ app.use(cors({
 app.use(xss);
 
 // Security monitoring - detect suspicious activity
-// app.use(suspiciousActivityDetector);
+app.use(suspiciousActivityDetector);
 
 // Apply rate limiting
 app.use('/api/auth/', authLimiter);
 app.use('/api/', apiLimiter);
-app.use(bodyParser.json({ limit: '10mb' })); // Add request size limit
-app.use(bodyParser.urlencoded({ extended: true, limit: '10mb' }));
+app.use(bodyParser.json({ limit: '5mb' })); // Reduced from 10mb to 5mb for security
+app.use(bodyParser.urlencoded({ extended: true, limit: '5mb' }));
 
 // Serve static files from uploads directory with enhanced configuration
 const uploadsPath = path.join(process.cwd(), 'uploads');

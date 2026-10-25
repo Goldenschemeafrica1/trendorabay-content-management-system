@@ -7,12 +7,14 @@ const { registerValidation, loginValidation } = require('../middleware/validatio
 const { logSecurityEvent, SecurityEventTypes, getClientIp, getUserAgent } = require('../middleware/securityLogger');
 const { ipBlocker } = require('../middleware/ipBlocker');
 const { assignMembershipNumber, ensureMembershipNumber } = require('../utils/membershipNumber');
+const { recordFailedAttempt, resetFailedAttempts, accountLockoutMiddleware } = require('../middleware/accountLockout');
+const { isPasswordReused, addToPasswordHistory, cleanOldPasswordHistory } = require('../middleware/passwordHistory');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
   throw new Error('JWT_SECRET environment variable is required');
 }
-const SALT_ROUNDS = 8;
+const SALT_ROUNDS = 12;
 
 // Register new user
 router.post('/register', registerValidation, async (req, res) => {
@@ -32,6 +34,15 @@ router.post('/register', registerValidation, async (req, res) => {
     // Hash password
     const hashedPassword = await bcrypt.hash(password, SALT_ROUNDS);
     
+    // Check if password was used before (for existing users)
+    const [existingUser] = await db.query('SELECT id FROM cms_users WHERE email = ?', [email]);
+    if (existingUser.length > 0) {
+      const isReused = await isPasswordReused(existingUser[0].id, hashedPassword);
+      if (isReused) {
+        return res.status(400).json({ error: 'Password has been used recently. Please choose a different password.' });
+      }
+    }
+    
     // Validate role (default to 'user' if not provided or invalid)
     const validRoles = ['admin', 'user', 'contributor', 'superadmin', 'editor'];
     const userRole = validRoles.includes(role) ? role : 'user';
@@ -50,6 +61,9 @@ router.post('/register', registerValidation, async (req, res) => {
       [result.insertId, name, email, phone || null, country || null, userRole]
     );
 
+    // Add password to history
+    await addToPasswordHistory(result.insertId, hashedPassword);
+    
     // Assign membership number
     const membershipNumber = await assignMembershipNumber(userResult.insertId);
 
@@ -62,11 +76,11 @@ router.post('/register', registerValidation, async (req, res) => {
       [result.insertId]
     );
     
-    // Generate JWT token
+    // Generate JWT token (30 minutes)
     const token = jwt.sign(
       { userId: newUser[0].id, role: newUser[0].role },
       JWT_SECRET,
-      { expiresIn: '24h' }
+      { expiresIn: '30m' }
     );
     
     // Generate refresh token (7 days)
@@ -88,7 +102,7 @@ router.post('/register', registerValidation, async (req, res) => {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'strict',
-      maxAge: 24 * 60 * 60 * 1000 // 24 hours
+      maxAge: 30 * 60 * 1000 // 30 minutes
     });
     
     res.cookie('refresh_token', refreshToken, {
@@ -106,7 +120,7 @@ router.post('/register', registerValidation, async (req, res) => {
 });
 
 // Login user
-router.post('/login', ipBlocker, loginValidation, async (req, res) => {
+router.post('/login', accountLockoutMiddleware, ipBlocker, loginValidation, async (req, res) => {
   try {
     const { email, password } = req.body;
     
@@ -167,6 +181,9 @@ router.post('/login', ipBlocker, loginValidation, async (req, res) => {
     const passwordMatch = await bcrypt.compare(password, user.password);
 
     if (!passwordMatch) {
+      // Record failed login attempt
+      await recordFailedAttempt(email, getClientIp(req));
+
       // Log security event asynchronously (non-blocking)
       logSecurityEvent(SecurityEventTypes.AUTH_FAILED, {
         userId: user.id,
@@ -188,6 +205,7 @@ router.post('/login', ipBlocker, loginValidation, async (req, res) => {
     }
     
     // Clear failed attempts on successful login
+    await resetFailedAttempts(email, getClientIp(req));
     if (req.ipBlocker) {
       await req.ipBlocker.clearFailedAttempts();
     }
@@ -205,7 +223,7 @@ router.post('/login', ipBlocker, loginValidation, async (req, res) => {
       jwt.sign(
         { userId: user.id, role: user.role },
         JWT_SECRET,
-        { expiresIn: '24h' }
+        { expiresIn: '30m' }
       ),
       jwt.sign(
         { userId: user.id, type: 'refresh' },
@@ -231,7 +249,7 @@ router.post('/login', ipBlocker, loginValidation, async (req, res) => {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'strict',
-      maxAge: 24 * 60 * 60 * 1000 // 24 hours
+      maxAge: 30 * 60 * 1000 // 30 minutes
     });
     
     res.cookie('refresh_token', refreshToken, {
@@ -376,7 +394,7 @@ router.post('/refresh', async (req, res) => {
     const newToken = jwt.sign(
       { userId: user.id, role: user.role },
       JWT_SECRET,
-      { expiresIn: '24h' }
+      { expiresIn: '30m' }
     );
     
     // Generate new refresh token (7 days)
