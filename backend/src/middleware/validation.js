@@ -29,7 +29,8 @@ const registerValidationRules = [
     .normalizeEmail(),
   body('password')
     .notEmpty().withMessage('Password is required')
-    .isLength({ min: 6 }).withMessage('Password must be at least 6 characters long'),
+    .isLength({ min: 12, max: 128 }).withMessage('Password must be between 12 and 128 characters')
+    .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]/).withMessage('Password must contain at least one uppercase letter, one lowercase letter, one number, and one special character (@$!%*?&)'),
   body('phone')
     .optional()
     .trim()
@@ -80,8 +81,8 @@ const updateUserValidationRules = [
     .isIn(['admin', 'user', 'contributor', 'superadmin', 'editor']).withMessage('Invalid role'),
   body('password')
     .optional()
-    .isLength({ min: 8 }).withMessage('Password must be at least 8 characters long')
-    .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/).withMessage('Password must contain at least one uppercase letter, one lowercase letter, and one number')
+    .isLength({ min: 12, max: 128 }).withMessage('Password must be between 12 and 128 characters')
+    .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]/).withMessage('Password must contain at least one uppercase letter, one lowercase letter, one number, and one special character (@$!%*?&)')
 ];
 
 // Story validation rules

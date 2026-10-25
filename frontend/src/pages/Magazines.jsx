@@ -1,6 +1,6 @@
 import { useState, useEffect, useContext } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Edit, Trash2, Eye, Upload } from 'lucide-react'
+import { Plus, Edit, Trash2, Eye, Upload, BookOpen, TrendingUp, FileText, Users } from 'lucide-react'
 import api from '../services/api'
 import { ThemeContext } from '../contexts/LayoutContexts'
 
@@ -15,6 +15,15 @@ export default function Magazines() {
   const [searchTerm, setSearchTerm] = useState('')
   const [magazines, setMagazines] = useState([])
   const [,setLoading] = useState(true)
+
+  // Stats state
+  const [stats, setStats] = useState({
+    total: 0,
+    published: 0,
+    drafts: 0,
+    totalViews: 0,
+    totalIssues: 0
+  })
   
   // Fetch magazines from backend
   useEffect(() => {
@@ -22,6 +31,15 @@ export default function Magazines() {
       try {
         const magazinesData = await api.get('/magazines')
         setMagazines(magazinesData)
+
+        // Calculate stats
+        setStats({
+          total: magazinesData.length,
+          published: magazinesData.filter(m => m.status === 'published').length,
+          drafts: magazinesData.filter(m => m.status === 'draft').length,
+          totalViews: magazinesData.reduce((sum, m) => sum + (m.views || 0), 0),
+          totalIssues: magazinesData.length
+        })
       } catch (error) {
         console.error('Failed to fetch data:', error)
       } finally {
@@ -50,6 +68,10 @@ export default function Magazines() {
 
   const handleEditMagazine = (magazine) => {
     navigate(`/dashboard/magazines/edit/${magazine.id}`)
+  }
+
+  const handleViewMagazine = (magazine) => {
+    navigate(`/dashboard/magazines/view/${magazine.id}`)
   }
 
   const filteredMagazines = magazines.map(magazine => ({
@@ -98,6 +120,144 @@ export default function Magazines() {
           <Plus style={{ width: '20px', height: '20px' }} />
           Add Magazine
         </button>
+      </div>
+
+      {/* Stats */}
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(5, 1fr)',
+        gap: '16px',
+        marginBottom: '24px'
+      }}>
+        <div style={{
+          background: isDarkMode ? '#1e293b' : 'white',
+          borderRadius: '12px',
+          padding: '16px',
+          border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '12px'
+        }}>
+          <div style={{
+            width: '40px',
+            height: '40px',
+            background: 'linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%)',
+            borderRadius: '10px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center'
+          }}>
+            <BookOpen style={{ width: '20px', height: '20px', color: '#2563eb' }} />
+          </div>
+          <div>
+            <p style={{ fontSize: '12px', color: isDarkMode ? '#94a3b8' : '#64748b', fontWeight: '500', margin: 0 }}>Total Magazines</p>
+            <h3 style={{ fontSize: '20px', fontWeight: '700', color: isDarkMode ? '#f1f5f9' : '#0f172a', margin: 0 }}>{stats.total}</h3>
+          </div>
+        </div>
+
+        <div style={{
+          background: isDarkMode ? '#1e293b' : 'white',
+          borderRadius: '12px',
+          padding: '16px',
+          border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '12px'
+        }}>
+          <div style={{
+            width: '40px',
+            height: '40px',
+            background: 'linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%)',
+            borderRadius: '10px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center'
+          }}>
+            <FileText style={{ width: '20px', height: '20px', color: '#16a34a' }} />
+          </div>
+          <div>
+            <p style={{ fontSize: '12px', color: isDarkMode ? '#94a3b8' : '#64748b', fontWeight: '500', margin: 0 }}>Published</p>
+            <h3 style={{ fontSize: '20px', fontWeight: '700', color: isDarkMode ? '#f1f5f9' : '#0f172a', margin: 0 }}>{stats.published}</h3>
+          </div>
+        </div>
+
+        <div style={{
+          background: isDarkMode ? '#1e293b' : 'white',
+          borderRadius: '12px',
+          padding: '16px',
+          border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '12px'
+        }}>
+          <div style={{
+            width: '40px',
+            height: '40px',
+            background: 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)',
+            borderRadius: '10px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center'
+          }}>
+            <Edit style={{ width: '20px', height: '20px', color: '#ca8a04' }} />
+          </div>
+          <div>
+            <p style={{ fontSize: '12px', color: isDarkMode ? '#94a3b8' : '#64748b', fontWeight: '500', margin: 0 }}>Drafts</p>
+            <h3 style={{ fontSize: '20px', fontWeight: '700', color: isDarkMode ? '#f1f5f9' : '#0f172a', margin: 0 }}>{stats.drafts}</h3>
+          </div>
+        </div>
+
+        <div style={{
+          background: isDarkMode ? '#1e293b' : 'white',
+          borderRadius: '12px',
+          padding: '16px',
+          border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '12px'
+        }}>
+          <div style={{
+            width: '40px',
+            height: '40px',
+            background: 'linear-gradient(135deg, #fce7f3 0%, #fbcfe8 100%)',
+            borderRadius: '10px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center'
+          }}>
+            <TrendingUp style={{ width: '20px', height: '20px', color: '#db2777' }} />
+          </div>
+          <div>
+            <p style={{ fontSize: '12px', color: isDarkMode ? '#94a3b8' : '#64748b', fontWeight: '500', margin: 0 }}>Total Views</p>
+            <h3 style={{ fontSize: '20px', fontWeight: '700', color: isDarkMode ? '#f1f5f9' : '#0f172a', margin: 0 }}>{stats.totalViews.toLocaleString()}</h3>
+          </div>
+        </div>
+
+        <div style={{
+          background: isDarkMode ? '#1e293b' : 'white',
+          borderRadius: '12px',
+          padding: '16px',
+          border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '12px'
+        }}>
+          <div style={{
+            width: '40px',
+            height: '40px',
+            background: 'linear-gradient(135deg, #e0e7ff 0%, #c7d2fe 100%)',
+            borderRadius: '10px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center'
+          }}>
+            <Users style={{ width: '20px', height: '20px', color: '#4f46e5' }} />
+          </div>
+          <div>
+            <p style={{ fontSize: '12px', color: isDarkMode ? '#94a3b8' : '#64748b', fontWeight: '500', margin: 0 }}>Total Issues</p>
+            <h3 style={{ fontSize: '20px', fontWeight: '700', color: isDarkMode ? '#f1f5f9' : '#0f172a', margin: 0 }}>{stats.totalIssues}</h3>
+          </div>
+        </div>
       </div>
 
       {/* Search */}
@@ -186,7 +346,7 @@ export default function Magazines() {
             </div>
             <div style={{ padding: '12px' }}>
               <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '6px' }}>
-                <h3 style={{ fontWeight: '600', color: isDarkMode ? '#f1f5f9' : '#0f172a', fontSize: '14px', flex: 1 }}>{magazine.title}</h3>
+                <h3 style={{ fontWeight: '600', color: isDarkMode ? '#f1f5f9' : '#0f172a', fontSize: '11px', flex: 1 }}>{magazine.title}</h3>
                 <span style={{ 
                   padding: '3px 8px', 
                   borderRadius: '16px', 
@@ -200,8 +360,6 @@ export default function Magazines() {
                   {magazine.status}
                 </span>
               </div>
-              <p style={{ fontSize: '12px', color: isDarkMode ? '#94a3b8' : '#64748b', marginBottom: '6px' }}>{magazine.issue}</p>
-              <p style={{ fontSize: '11px', color: isDarkMode ? '#64748b' : '#94a3b8', marginBottom: '12px' }}>{magazine.date}</p>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <span style={{ 
                   padding: '3px 8px', 
@@ -214,20 +372,22 @@ export default function Magazines() {
                   {magazine.category}
                 </span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
-                  <button style={{
-                    padding: '6px',
-                    background: 'transparent',
-                    border: 'none',
-                    borderRadius: '6px',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s ease'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = isDarkMode ? '#334155' : '#f1f5f9'
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = 'transparent'
-                  }}>
+                  <button
+                    onClick={() => handleViewMagazine(magazine)}
+                    style={{
+                      padding: '6px',
+                      background: 'transparent',
+                      border: 'none',
+                      borderRadius: '6px',
+                      cursor: 'pointer',
+                      transition: 'all 0.2s ease'
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.background = isDarkMode ? '#334155' : '#f1f5f9'
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.background = 'transparent'
+                    }}>
                     <Eye style={{ width: '14px', height: '14px', color: isDarkMode ? '#94a3b8' : '#64748b' }} />
                   </button>
                   <button 

@@ -49,8 +49,7 @@ import {
 } from '../contexts/LayoutContexts'
 
 const navigation = [
-  // { name: 'Overview', href: '/dashboard', icon: LayoutDashboard, notificationKey: null },
-  { name: 'Dashboard', href: '/dashboard/old', icon: LayoutDashboard, notificationKey: null },
+  { name: 'Overview', href: '/dashboard', icon: LayoutDashboard, notificationKey: null },
   { section: 'Content' },
   { name: 'Stories', href: '/dashboard/stories', icon: FileText, notificationKey: 'stories' },
   { name: 'Magazines', href: '/dashboard/magazines', icon: BookOpen, notificationKey: 'magazines' },
@@ -460,7 +459,7 @@ export default function Layout() {
   // Load notification counts on mount and periodically refresh
   useEffect(() => {
     fetchNotificationCounts()
-    const interval = setInterval(fetchNotificationCounts, 60000) // Refresh every minute
+    const interval = setInterval(fetchNotificationCounts, 300000) // Refresh every 5 minutes
     return () => clearInterval(interval)
   }, [])
 
