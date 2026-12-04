@@ -29,6 +29,8 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { ThemeContext } from '../contexts/LayoutContexts'
 import api from '../services/api'
 
+const ACTIVITY_ICONS = { FileText, BookOpen, Calendar, Users, Mic, ImageIcon, ShoppingBag, Eye, DollarSign, Home, Edit, Trash2 }
+
 export default function Overview() {
   const { isDarkMode } = useContext(ThemeContext)
   const [loading, setLoading] = useState(true)
@@ -109,7 +111,10 @@ export default function Overview() {
       setPendingTasks(data.pendingTasks || [])
 
       // Set recent activity
-      setRecentActivity(data.recentActivity || [])
+      setRecentActivity((data.recentActivity || []).map(a => ({
+        ...a,
+        icon: ACTIVITY_ICONS[a.icon] || FileText
+      })))
 
       setLoading(false)
     } catch (error) {

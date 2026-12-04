@@ -11,6 +11,7 @@ import {
   Users,
   ImageIcon,
   ShoppingBag,
+  Store,
   Package,
   TrendingUp,
   Heart,
@@ -64,6 +65,8 @@ const navigation = [
   { section: 'Store' },
   { name: 'Products', href: '/dashboard/merchandise', icon: ShoppingBag, notificationKey: null },
   { name: 'Orders', href: '/dashboard/orders', icon: Package, notificationKey: 'orders' },
+  { name: 'Marketplace Listings', href: '/dashboard/listings', icon: Package, notificationKey: null },
+  { name: 'Stores', href: '/dashboard/stores', icon: Store, notificationKey: null },
   { section: 'Analytics' },
   { name: 'Traffic', href: '/dashboard/analytics', icon: TrendingUp, notificationKey: null },
   { name: 'Engagement', href: '/dashboard/engagement', icon: Heart, notificationKey: null },
@@ -547,7 +550,7 @@ export default function Layout() {
               return false
             }
             // Hide Store section and Products/Orders for non-admin users
-            if ((item.name === 'Products' || item.name === 'Orders' || item.section === 'Store') && (!userRole || userRole === 'contributor' || userRole === 'user' || userRole === 'editor')) {
+            if ((item.name === 'Products' || item.name === 'Orders' || item.name === 'Marketplace Listings' || item.section === 'Store') && (!userRole || userRole === 'contributor' || userRole === 'user' || userRole === 'editor')) {
               return false
             }
             // Hide Analytics section for non-superadmin users
