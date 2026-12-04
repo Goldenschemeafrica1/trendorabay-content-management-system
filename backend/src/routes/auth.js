@@ -211,8 +211,9 @@ router.post('/login', accountLockoutMiddleware, ipBlocker, loginValidation, asyn
     }
 
     // Ensure user has a membership number (if not admin/superadmin)
+    let ensuredMembershipNumber = user.membership_number;
     try {
-      await ensureMembershipNumber(user.id);
+      ensuredMembershipNumber = await ensureMembershipNumber(user.id) || ensuredMembershipNumber;
     } catch (err) {
       console.error('Error ensuring membership number on login:', err);
       // Don't block login if this fails
@@ -280,7 +281,7 @@ router.post('/login', accountLockoutMiddleware, ipBlocker, loginValidation, asyn
         profile_image_url: user.profile_image_url,
         last_active: user.last_active,
         created_at: user.created_at,
-        membership_number: user.membership_number
+        membership_number: ensuredMembershipNumber
       },
       message: 'Logged in successfully',
       token

@@ -18,7 +18,7 @@ async function generateMembershipNumber() {
       `SELECT membership_number
        FROM users
        WHERE membership_number LIKE ?
-       ORDER BY membership_number DESC
+       ORDER BY CAST(SUBSTRING_INDEX(membership_number, '-', -1) AS UNSIGNED) DESC
        LIMIT 1`,
       [`TRB-${yearSuffix}-%`]
     );
@@ -28,8 +28,8 @@ async function generateMembershipNumber() {
     if (rows.length > 0) {
       // Extract the sequence number from the last membership number
       const lastMembershipNumber = rows[0].membership_number;
-      const lastSequence = parseInt(lastMembershipNumber.split('-')[2]);
-      nextSequence = lastSequence + 1;
+      const lastSequence = parseInt(lastMembershipNumber.split('-').pop(), 10);
+      nextSequence = Number.isNaN(lastSequence) ? 1 : lastSequence + 1;
     }
 
     // Format as 6-digit zero-padded number
@@ -42,38 +42,63 @@ async function generateMembershipNumber() {
   }
 }
 
-async function assignMembershipNumber(userId) {
+async function assignMembershipNumber(usersId) {
   try {
-    // Check if user is admin - don't assign membership number to admins
-    // Check both cms_users and users tables for role
-    const [cmsUsers] = await db.query(
-      `SELECT role FROM cms_users WHERE id = ?`,
-      [userId]
-    );
-
     const [users] = await db.query(
-      `SELECT role FROM users WHERE id = ?`,
-      [userId]
+      `SELECT u.id, u.role, u.membership_number, c.role AS cms_role
+       FROM users u
+       LEFT JOIN cms_users c ON c.id = u.cms_user_id
+       WHERE u.id = ?`,
+      [usersId]
     );
 
-    const cmsRole = cmsUsers.length > 0 ? cmsUsers[0].role : null;
-    const usersRole = users.length > 0 ? users[0].role : null;
-
-    // Skip assignment if user is admin or superadmin in either table
-    if ((cmsRole === 'admin' || cmsRole === 'superadmin') || (usersRole === 'admin' || usersRole === 'superadmin')) {
-      console.log(`Skipping membership number assignment for admin user ${userId} (cms_role: ${cmsRole}, users_role: ${usersRole})`);
+    if (users.length === 0) {
+      console.log(`User ${usersId} not found in users table`);
       return null;
     }
 
-    const membershipNumber = await generateMembershipNumber();
+    const user = users[0];
 
-    await db.query(
-      `UPDATE users SET membership_number = ? WHERE id = ?`,
-      [membershipNumber, userId]
-    );
+    if (user.membership_number) {
+      return user.membership_number;
+    }
 
-    console.log(`Assigned membership number ${membershipNumber} to user ${userId}`);
-    return membershipNumber;
+    if ((user.role === 'admin' || user.role === 'superadmin') ||
+        (user.cms_role === 'admin' || user.cms_role === 'superadmin')) {
+      console.log(`Skipping membership number assignment for admin user ${usersId}`);
+      return null;
+    }
+
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const membershipNumber = await generateMembershipNumber();
+
+      try {
+        const [result] = await db.query(
+          `UPDATE users
+           SET membership_number = ?
+           WHERE id = ?
+             AND (membership_number IS NULL OR membership_number = '')`,
+          [membershipNumber, usersId]
+        );
+
+        if (result.affectedRows === 0) {
+          const [currentUser] = await db.query(
+            'SELECT membership_number FROM users WHERE id = ?',
+            [usersId]
+          );
+          return currentUser[0]?.membership_number || null;
+        }
+
+        console.log(`Assigned membership number ${membershipNumber} to user ${usersId}`);
+        return membershipNumber;
+      } catch (error) {
+        if (error.code !== 'ER_DUP_ENTRY' || attempt === 4) {
+          throw error;
+        }
+      }
+    }
+
+    return null;
   } catch (error) {
     console.error('Error assigning membership number:', error);
     throw error;
@@ -81,21 +106,27 @@ async function assignMembershipNumber(userId) {
 }
 
 // Ensure a user has a membership number (assign if missing)
-async function ensureMembershipNumber(userId) {
+async function ensureMembershipNumber(cmsUserId) {
   try {
-    // Check both tables for user role and membership number
     const [cmsUsers] = await db.query(
       `SELECT id, role FROM cms_users WHERE id = ?`,
-      [userId]
+      [cmsUserId]
     );
 
-    const [users] = await db.query(
-      `SELECT id, role, membership_number FROM users WHERE id = ?`,
-      [userId]
+    let [users] = await db.query(
+      `SELECT id, role, membership_number FROM users WHERE cms_user_id = ?`,
+      [cmsUserId]
     );
 
     if (cmsUsers.length === 0 && users.length === 0) {
-      console.log(`User ${userId} not found in either table`);
+      [users] = await db.query(
+        `SELECT id, role, membership_number FROM users WHERE id = ?`,
+        [cmsUserId]
+      );
+    }
+
+    if (cmsUsers.length === 0 && users.length === 0) {
+      console.log(`User ${cmsUserId} not found in either table`);
       return null;
     }
 
@@ -103,19 +134,22 @@ async function ensureMembershipNumber(userId) {
     const usersRole = users.length > 0 ? users[0].role : null;
     const membershipNumber = users.length > 0 ? users[0].membership_number : null;
 
-    // Skip admin/superadmin (check both tables)
-    if ((cmsRole === 'admin' || cmsRole === 'superadmin') || (usersRole === 'admin' || usersRole === 'superadmin')) {
-      console.log(`Skipping membership number for admin user ${userId}`);
+    if ((cmsRole === 'admin' || cmsRole === 'superadmin') ||
+        (usersRole === 'admin' || usersRole === 'superadmin')) {
+      console.log(`Skipping membership number for admin user ${cmsUserId}`);
       return null;
     }
 
-    // If already has membership number, return it
     if (membershipNumber) {
       return membershipNumber;
     }
 
-    // Assign new membership number
-    return await assignMembershipNumber(userId);
+    if (users.length === 0) {
+      console.log(`User ${cmsUserId} has no users table record`);
+      return null;
+    }
+
+    return await assignMembershipNumber(users[0].id);
   } catch (error) {
     console.error('Error ensuring membership number:', error);
     throw error;

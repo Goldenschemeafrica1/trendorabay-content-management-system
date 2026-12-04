@@ -61,6 +61,8 @@ const SecurityDashboard = lazy(() => import('./pages/SecurityDashboard'))
 const SecurityEvents = lazy(() => import('./pages/SecurityEvents'))
 const AuditLogs = lazy(() => import('./pages/AuditLogs'))
 const CspViolations = lazy(() => import('./pages/CspViolations'))
+const Listings = lazy(() => import('./pages/Listings'))
+const Stores = lazy(() => import('./pages/Stores'))
 
 function ProtectedRoute({ children, allowedRoles = [] }) {
   const userStr = sessionStorage.getItem('user')
@@ -151,6 +153,16 @@ function App() {
           <Route path="orders" element={
             <ProtectedRoute allowedRoles={['admin', 'superadmin']}>
               <Orders />
+            </ProtectedRoute>
+          } />
+          <Route path="listings" element={
+            <ProtectedRoute allowedRoles={['admin', 'superadmin']}>
+              <Listings />
+            </ProtectedRoute>
+          } />
+          <Route path="stores" element={
+            <ProtectedRoute allowedRoles={['admin', 'superadmin']}>
+              <Stores />
             </ProtectedRoute>
           } />
           <Route path="analytics" element={
