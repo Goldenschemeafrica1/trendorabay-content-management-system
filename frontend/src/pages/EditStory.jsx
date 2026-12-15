@@ -1,11 +1,10 @@
-import { useState, useEffect, useContext } from 'react'
+import { useState, useEffect, useContext, useRef } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
-import api from '../services/api'
+import api, { BASE_URL } from '../services/api'
+import { COUNTRIES } from '../lib/countries'
 import { HeaderVisibilityContext, SidebarVisibilityContext, ThemeContext } from '../contexts/LayoutContexts'
-
-const API_BASE_URL = 'https://trendorabay-content-management-system.onrender.com'
 
 export default function EditStory() {
   const navigate = useNavigate()
@@ -43,6 +42,8 @@ export default function EditStory() {
   const [coverImagePreview7, setCoverImagePreview7] = useState(null)
   const [coverImageFile8, setCoverImageFile8] = useState(null)
   const [coverImagePreview8, setCoverImagePreview8] = useState(null)
+  const [removedImages, setRemovedImages] = useState(() => new Set())
+  const fileInputRefs = useRef({})
   const [authors, setAuthors] = useState([])
   const [categories, setCategories] = useState([])
   const [loading, setLoading] = useState(true)
@@ -59,7 +60,7 @@ export default function EditStory() {
         setFormData({
           title: data.title,
           author_id: data.author_id,
-          category: data.category,
+          category: data.category_name || data.category || '',
           country: data.country || '',
           content: data.content,
           read_time: data.read_time || '5 min read',
@@ -67,16 +68,18 @@ export default function EditStory() {
           display_order: data.display_order || 0,
           priority: data.priority || 0,
           display_start_date: data.display_start_date || '',
-          display_end_date: data.display_end_date || ''
+          display_end_date: data.display_end_date || '',
+          featured: !!data.featured,
+          is_pinned: !!data.is_pinned
         })
-        setCoverImagePreview(data.featured_image_url ? (data.featured_image_url.startsWith('http') ? data.featured_image_url : `${API_BASE_URL}${data.featured_image_url}`) : null)
-        setCoverImagePreview2(data.featured_image_url_2 ? (data.featured_image_url_2.startsWith('http') ? data.featured_image_url_2 : `${API_BASE_URL}${data.featured_image_url_2}`) : null)
-        setCoverImagePreview3(data.featured_image_url_3 ? (data.featured_image_url_3.startsWith('http') ? data.featured_image_url_3 : `${API_BASE_URL}${data.featured_image_url_3}`) : null)
-        setCoverImagePreview4(data.featured_image_url_4 ? (data.featured_image_url_4.startsWith('http') ? data.featured_image_url_4 : `${API_BASE_URL}${data.featured_image_url_4}`) : null)
-        setCoverImagePreview5(data.featured_image_url_5 ? (data.featured_image_url_5.startsWith('http') ? data.featured_image_url_5 : `${API_BASE_URL}${data.featured_image_url_5}`) : null)
-        setCoverImagePreview6(data.featured_image_url_6 ? (data.featured_image_url_6.startsWith('http') ? data.featured_image_url_6 : `${API_BASE_URL}${data.featured_image_url_6}`) : null)
-        setCoverImagePreview7(data.featured_image_url_7 ? (data.featured_image_url_7.startsWith('http') ? data.featured_image_url_7 : `${API_BASE_URL}${data.featured_image_url_7}`) : null)
-        setCoverImagePreview8(data.featured_image_url_8 ? (data.featured_image_url_8.startsWith('http') ? data.featured_image_url_8 : `${API_BASE_URL}${data.featured_image_url_8}`) : null)
+        setCoverImagePreview(data.featured_image_url ? (data.featured_image_url.startsWith('http') ? data.featured_image_url : `${BASE_URL}${data.featured_image_url}`) : null)
+        setCoverImagePreview2(data.featured_image_url_2 ? (data.featured_image_url_2.startsWith('http') ? data.featured_image_url_2 : `${BASE_URL}${data.featured_image_url_2}`) : null)
+        setCoverImagePreview3(data.featured_image_url_3 ? (data.featured_image_url_3.startsWith('http') ? data.featured_image_url_3 : `${BASE_URL}${data.featured_image_url_3}`) : null)
+        setCoverImagePreview4(data.featured_image_url_4 ? (data.featured_image_url_4.startsWith('http') ? data.featured_image_url_4 : `${BASE_URL}${data.featured_image_url_4}`) : null)
+        setCoverImagePreview5(data.featured_image_url_5 ? (data.featured_image_url_5.startsWith('http') ? data.featured_image_url_5 : `${BASE_URL}${data.featured_image_url_5}`) : null)
+        setCoverImagePreview6(data.featured_image_url_6 ? (data.featured_image_url_6.startsWith('http') ? data.featured_image_url_6 : `${BASE_URL}${data.featured_image_url_6}`) : null)
+        setCoverImagePreview7(data.featured_image_url_7 ? (data.featured_image_url_7.startsWith('http') ? data.featured_image_url_7 : `${BASE_URL}${data.featured_image_url_7}`) : null)
+        setCoverImagePreview8(data.featured_image_url_8 ? (data.featured_image_url_8.startsWith('http') ? data.featured_image_url_8 : `${BASE_URL}${data.featured_image_url_8}`) : null)
         setLoading(false)
       } catch (error) {
         console.error('Failed to fetch story:', error)
@@ -124,8 +127,10 @@ export default function EditStory() {
     },
   })
 
+  const contentLoaded = useRef(false)
   useEffect(() => {
-    if (editor && formData.content && !loading) {
+    if (editor && formData.content && !loading && !contentLoaded.current) {
+      contentLoaded.current = true
       editor.commands.setContent(formData.content)
     }
   }, [editor, formData.content, loading])
@@ -135,100 +140,42 @@ export default function EditStory() {
     setFormData(prev => ({ ...prev, [name]: value }))
   }
   
-  const handleCoverImageChange = (e) => {
+  const imageSlots = [
+    { name: 'cover_image', file: coverImageFile, preview: coverImagePreview, setFile: setCoverImageFile, setPreview: setCoverImagePreview },
+    { name: 'cover_image_2', file: coverImageFile2, preview: coverImagePreview2, setFile: setCoverImageFile2, setPreview: setCoverImagePreview2 },
+    { name: 'cover_image_3', file: coverImageFile3, preview: coverImagePreview3, setFile: setCoverImageFile3, setPreview: setCoverImagePreview3 },
+    { name: 'cover_image_4', file: coverImageFile4, preview: coverImagePreview4, setFile: setCoverImageFile4, setPreview: setCoverImagePreview4 },
+    { name: 'cover_image_5', file: coverImageFile5, preview: coverImagePreview5, setFile: setCoverImageFile5, setPreview: setCoverImagePreview5 },
+    { name: 'cover_image_6', file: coverImageFile6, preview: coverImagePreview6, setFile: setCoverImageFile6, setPreview: setCoverImagePreview6 },
+    { name: 'cover_image_7', file: coverImageFile7, preview: coverImagePreview7, setFile: setCoverImageFile7, setPreview: setCoverImagePreview7 },
+    { name: 'cover_image_8', file: coverImageFile8, preview: coverImagePreview8, setFile: setCoverImageFile8, setPreview: setCoverImagePreview8 },
+  ]
+
+  const handleImageChange = (slot) => (e) => {
     const file = e.target.files[0]
     if (file) {
-      setCoverImageFile(file)
+      slot.setFile(file)
       const reader = new FileReader()
       reader.onloadend = () => {
-        setCoverImagePreview(reader.result)
+        slot.setPreview(reader.result)
       }
       reader.readAsDataURL(file)
+      setRemovedImages(prev => {
+        if (!prev.has(slot.name)) return prev
+        const next = new Set(prev)
+        next.delete(slot.name)
+        return next
+      })
     }
   }
 
-  const handleCoverImageChange2 = (e) => {
-    const file = e.target.files[0]
-    if (file) {
-      setCoverImageFile2(file)
-      const reader = new FileReader()
-      reader.onloadend = () => {
-        setCoverImagePreview2(reader.result)
-      }
-      reader.readAsDataURL(file)
+  const handleRemoveImage = (slot) => {
+    slot.setFile(null)
+    slot.setPreview(null)
+    if (fileInputRefs.current[slot.name]) {
+      fileInputRefs.current[slot.name].value = ''
     }
-  }
-
-  const handleCoverImageChange3 = (e) => {
-    const file = e.target.files[0]
-    if (file) {
-      setCoverImageFile3(file)
-      const reader = new FileReader()
-      reader.onloadend = () => {
-        setCoverImagePreview3(reader.result)
-      }
-      reader.readAsDataURL(file)
-    }
-  }
-
-  const handleCoverImageChange4 = (e) => {
-    const file = e.target.files[0]
-    if (file) {
-      setCoverImageFile4(file)
-      const reader = new FileReader()
-      reader.onloadend = () => {
-        setCoverImagePreview4(reader.result)
-      }
-      reader.readAsDataURL(file)
-    }
-  }
-
-  const handleCoverImageChange5 = (e) => {
-    const file = e.target.files[0]
-    if (file) {
-      setCoverImageFile5(file)
-      const reader = new FileReader()
-      reader.onloadend = () => {
-        setCoverImagePreview5(reader.result)
-      }
-      reader.readAsDataURL(file)
-    }
-  }
-
-  const handleCoverImageChange6 = (e) => {
-    const file = e.target.files[0]
-    if (file) {
-      setCoverImageFile6(file)
-      const reader = new FileReader()
-      reader.onloadend = () => {
-        setCoverImagePreview6(reader.result)
-      }
-      reader.readAsDataURL(file)
-    }
-  }
-
-  const handleCoverImageChange7 = (e) => {
-    const file = e.target.files[0]
-    if (file) {
-      setCoverImageFile7(file)
-      const reader = new FileReader()
-      reader.onloadend = () => {
-        setCoverImagePreview7(reader.result)
-      }
-      reader.readAsDataURL(file)
-    }
-  }
-
-  const handleCoverImageChange8 = (e) => {
-    const file = e.target.files[0]
-    if (file) {
-      setCoverImageFile8(file)
-      const reader = new FileReader()
-      reader.onloadend = () => {
-        setCoverImagePreview8(reader.result)
-      }
-      reader.readAsDataURL(file)
-    }
+    setRemovedImages(prev => new Set(prev).add(slot.name))
   }
   
   const handleUpdateStory = async (status) => {
@@ -257,6 +204,8 @@ export default function EditStory() {
       formDataToSend.append('country', formData.country)
       formDataToSend.append('content', formData.content)
       formDataToSend.append('status', status)
+      formDataToSend.append('featured', formData.featured ? 'true' : 'false')
+      formDataToSend.append('is_pinned', formData.is_pinned ? 'true' : 'false')
       formDataToSend.append('read_time', formData.read_time)
       formDataToSend.append('display_section', formData.display_section)
       formDataToSend.append('display_order', formData.display_order)
@@ -267,30 +216,14 @@ export default function EditStory() {
       if (formData.display_end_date) {
         formDataToSend.append('display_end_date', formData.display_end_date)
       }
-      if (coverImageFile) {
-        formDataToSend.append('cover_image', coverImageFile)
-      }
-      if (coverImageFile2) {
-        formDataToSend.append('cover_image_2', coverImageFile2)
-      }
-      if (coverImageFile3) {
-        formDataToSend.append('cover_image_3', coverImageFile3)
-      }
-      if (coverImageFile4) {
-        formDataToSend.append('cover_image_4', coverImageFile4)
-      }
-      if (coverImageFile5) {
-        formDataToSend.append('cover_image_5', coverImageFile5)
-      }
-      if (coverImageFile6) {
-        formDataToSend.append('cover_image_6', coverImageFile6)
-      }
-      if (coverImageFile7) {
-        formDataToSend.append('cover_image_7', coverImageFile7)
-      }
-      if (coverImageFile8) {
-        formDataToSend.append('cover_image_8', coverImageFile8)
-      }
+      imageSlots.forEach(slot => {
+        if (slot.file) {
+          formDataToSend.append(slot.name, slot.file)
+        }
+        if (removedImages.has(slot.name)) {
+          formDataToSend.append(`remove_${slot.name}`, 'true')
+        }
+      })
       
       await api.put(`/stories/${id}`, formDataToSend)
       alert('Story updated successfully!')
@@ -436,12 +369,10 @@ export default function EditStory() {
             </div>
             <div>
               <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: isDarkMode ? '#94a3b8' : '#374151', marginBottom: '8px' }}>Country</label>
-              <input
-                type="text"
+              <select
                 name="country"
                 value={formData.country}
                 onChange={handleInputChange}
-                placeholder="e.g., Kenya"
                 style={{
                   width: '100%',
                   padding: '12px 16px',
@@ -451,6 +382,7 @@ export default function EditStory() {
                   outline: 'none',
                   fontSize: '14px',
                   color: isDarkMode ? '#f1f5f9' : '#0f172a',
+                  cursor: 'pointer',
                   transition: 'all 0.2s ease'
                 }}
                 onFocus={(e) => {
@@ -460,8 +392,15 @@ export default function EditStory() {
                 onBlur={(e) => {
                   e.currentTarget.style.borderColor = isDarkMode ? '#334155' : '#e2e8f0'
                   e.currentTarget.style.boxShadow = 'none'
-                }}
-              />
+                }}>
+                <option value="">Select country...</option>
+                {formData.country && !COUNTRIES.includes(formData.country) && (
+                  <option value={formData.country}>{formData.country}</option>
+                )}
+                {COUNTRIES.map(country => (
+                  <option key={country} value={country}>{country}</option>
+                ))}
+              </select>
             </div>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
@@ -647,7 +586,8 @@ export default function EditStory() {
             <input
               type="file"
               accept="image/*"
-              onChange={handleCoverImageChange}
+              ref={(el) => { fileInputRefs.current[imageSlots[0].name] = el }}
+              onChange={handleImageChange(imageSlots[0])}
               style={{
                 width: '100%',
                 padding: '8px 12px',
@@ -660,10 +600,10 @@ export default function EditStory() {
                 cursor: 'pointer'
               }}
             />
-            {coverImagePreview && (
+            {imageSlots[0].preview && (
               <div style={{ marginTop: '8px', position: 'relative' }}>
                 <img
-                  src={coverImagePreview}
+                  src={imageSlots[0].preview}
                   alt="Cover preview"
                   style={{
                     width: '100%',
@@ -672,229 +612,94 @@ export default function EditStory() {
                     borderRadius: '8px'
                   }}
                 />
+                <button
+                  type="button"
+                  onClick={() => handleRemoveImage(imageSlots[0])}
+                  style={{
+                    position: 'absolute',
+                    top: '8px',
+                    right: '8px',
+                    width: '26px',
+                    height: '26px',
+                    borderRadius: '50%',
+                    border: 'none',
+                    background: 'rgba(0, 0, 0, 0.6)',
+                    color: 'white',
+                    fontSize: '14px',
+                    lineHeight: 1,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center'
+                  }}
+                >
+                  ×
+                </button>
               </div>
             )}
           </div>
           <div>
             <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: isDarkMode ? '#94a3b8' : '#374151', marginBottom: '8px' }}>Featured Images (2-8)</label>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', marginTop: '8px' }}>
-              <div>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleCoverImageChange2}
-                  style={{
-                    width: '100%',
-                    padding: '6px 8px',
-                    background: isDarkMode ? '#0f172a' : '#f8fafc',
-                    border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                    borderRadius: '6px',
-                    outline: 'none',
-                    fontSize: '11px',
-                    color: isDarkMode ? '#f1f5f9' : '#0f172a',
-                    cursor: 'pointer'
-                  }}
-                />
-                {coverImagePreview2 && (
-                  <img
-                    src={coverImagePreview2}
-                    alt="Featured image 2 preview"
+              {imageSlots.slice(1).map((slot, i) => (
+                <div key={slot.name}>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    ref={(el) => { fileInputRefs.current[slot.name] = el }}
+                    onChange={handleImageChange(slot)}
                     style={{
                       width: '100%',
-                      height: '100px',
-                      objectFit: 'cover',
+                      padding: '6px 8px',
+                      background: isDarkMode ? '#0f172a' : '#f8fafc',
+                      border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
                       borderRadius: '6px',
-                      marginTop: '6px'
+                      outline: 'none',
+                      fontSize: '11px',
+                      color: isDarkMode ? '#f1f5f9' : '#0f172a',
+                      cursor: 'pointer'
                     }}
                   />
-                )}
-              </div>
-              <div>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleCoverImageChange3}
-                  style={{
-                    width: '100%',
-                    padding: '6px 8px',
-                    background: isDarkMode ? '#0f172a' : '#f8fafc',
-                    border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                    borderRadius: '6px',
-                    outline: 'none',
-                    fontSize: '11px',
-                    color: isDarkMode ? '#f1f5f9' : '#0f172a',
-                    cursor: 'pointer'
-                  }}
-                />
-                {coverImagePreview3 && (
-                  <img
-                    src={coverImagePreview3}
-                    alt="Featured image 3 preview"
-                    style={{
-                      width: '100%',
-                      height: '100px',
-                      objectFit: 'cover',
-                      borderRadius: '6px',
-                      marginTop: '6px'
-                    }}
-                  />
-                )}
-              </div>
-              <div>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleCoverImageChange4}
-                  style={{
-                    width: '100%',
-                    padding: '6px 8px',
-                    background: isDarkMode ? '#0f172a' : '#f8fafc',
-                    border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                    borderRadius: '6px',
-                    outline: 'none',
-                    fontSize: '11px',
-                    color: isDarkMode ? '#f1f5f9' : '#0f172a',
-                    cursor: 'pointer'
-                  }}
-                />
-                {coverImagePreview4 && (
-                  <img
-                    src={coverImagePreview4}
-                    alt="Featured image 4 preview"
-                    style={{
-                      width: '100%',
-                      height: '100px',
-                      objectFit: 'cover',
-                      borderRadius: '6px',
-                      marginTop: '6px'
-                    }}
-                  />
-                )}
-              </div>
-              <div>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleCoverImageChange5}
-                  style={{
-                    width: '100%',
-                    padding: '6px 8px',
-                    background: isDarkMode ? '#0f172a' : '#f8fafc',
-                    border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                    borderRadius: '6px',
-                    outline: 'none',
-                    fontSize: '11px',
-                    color: isDarkMode ? '#f1f5f9' : '#0f172a',
-                    cursor: 'pointer'
-                  }}
-                />
-                {coverImagePreview5 && (
-                  <img
-                    src={coverImagePreview5}
-                    alt="Featured image 5 preview"
-                    style={{
-                      width: '100%',
-                      height: '100px',
-                      objectFit: 'cover',
-                      borderRadius: '6px',
-                      marginTop: '6px'
-                    }}
-                  />
-                )}
-              </div>
-              <div>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleCoverImageChange6}
-                  style={{
-                    width: '100%',
-                    padding: '6px 8px',
-                    background: isDarkMode ? '#0f172a' : '#f8fafc',
-                    border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                    borderRadius: '6px',
-                    outline: 'none',
-                    fontSize: '11px',
-                    color: isDarkMode ? '#f1f5f9' : '#0f172a',
-                    cursor: 'pointer'
-                  }}
-                />
-                {coverImagePreview6 && (
-                  <img
-                    src={coverImagePreview6}
-                    alt="Featured image 6 preview"
-                    style={{
-                      width: '100%',
-                      height: '100px',
-                      objectFit: 'cover',
-                      borderRadius: '6px',
-                      marginTop: '6px'
-                    }}
-                  />
-                )}
-              </div>
-              <div>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleCoverImageChange7}
-                  style={{
-                    width: '100%',
-                    padding: '6px 8px',
-                    background: isDarkMode ? '#0f172a' : '#f8fafc',
-                    border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                    borderRadius: '6px',
-                    outline: 'none',
-                    fontSize: '11px',
-                    color: isDarkMode ? '#f1f5f9' : '#0f172a',
-                    cursor: 'pointer'
-                  }}
-                />
-                {coverImagePreview7 && (
-                  <img
-                    src={coverImagePreview7}
-                    alt="Featured image 7 preview"
-                    style={{
-                      width: '100%',
-                      height: '100px',
-                      objectFit: 'cover',
-                      borderRadius: '6px',
-                      marginTop: '6px'
-                    }}
-                  />
-                )}
-              </div>
-              <div>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleCoverImageChange8}
-                  style={{
-                    width: '100%',
-                    padding: '6px 8px',
-                    background: isDarkMode ? '#0f172a' : '#f8fafc',
-                    border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                    borderRadius: '6px',
-                    outline: 'none',
-                    fontSize: '11px',
-                    color: isDarkMode ? '#f1f5f9' : '#0f172a',
-                    cursor: 'pointer'
-                  }}
-                />
-                {coverImagePreview8 && (
-                  <img
-                    src={coverImagePreview8}
-                    alt="Featured image 8 preview"
-                    style={{
-                      width: '100%',
-                      height: '100px',
-                      objectFit: 'cover',
-                      borderRadius: '6px',
-                      marginTop: '6px'
-                    }}
-                  />
-                )}
-              </div>
+                  {slot.preview && (
+                    <div style={{ position: 'relative', marginTop: '6px' }}>
+                      <img
+                        src={slot.preview}
+                        alt={`Featured image ${i + 2} preview`}
+                        style={{
+                          width: '100%',
+                          height: '100px',
+                          objectFit: 'cover',
+                          borderRadius: '6px',
+                          display: 'block'
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveImage(slot)}
+                        style={{
+                          position: 'absolute',
+                          top: '4px',
+                          right: '4px',
+                          width: '22px',
+                          height: '22px',
+                          borderRadius: '50%',
+                          border: 'none',
+                          background: 'rgba(0, 0, 0, 0.6)',
+                          color: 'white',
+                          fontSize: '12px',
+                          lineHeight: 1,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
             </div>
           </div>
           <div>

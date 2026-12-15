@@ -1,6 +1,6 @@
 import { useState, useEffect, useContext } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, Edit, Trash2, Eye, ChevronUp, ChevronDown, FileText, TrendingUp, Heart, Clock, BarChart3, Pencil } from 'lucide-react'
+import { Plus, Edit, Trash2, Eye, FileText, TrendingUp, Heart, Clock, Pencil } from 'lucide-react'
 import api from '../services/api'
 import { HeaderVisibilityContext, SidebarVisibilityContext, ThemeContext } from '../contexts/LayoutContexts'
 
@@ -439,12 +439,11 @@ export default function Stories() {
               <th style={{ textAlign: 'left', padding: '16px 24px', fontSize: '12px', fontWeight: '600', color: isDarkMode ? '#94a3b8' : '#475569', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Date</th>
               <th style={{ textAlign: 'left', padding: '16px 24px', fontSize: '12px', fontWeight: '600', color: isDarkMode ? '#94a3b8' : '#475569', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Read Time</th>
               <th style={{ textAlign: 'left', padding: '16px 24px', fontSize: '12px', fontWeight: '600', color: isDarkMode ? '#94a3b8' : '#475569', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Views</th>
-              <th style={{ textAlign: 'left', padding: '16px 24px', fontSize: '12px', fontWeight: '600', color: isDarkMode ? '#94a3b8' : '#475569', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Stats</th>
               <th style={{ textAlign: 'right', padding: '16px 24px', fontSize: '12px', fontWeight: '600', color: isDarkMode ? '#94a3b8' : '#475569', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Actions</th>
             </tr>
           </thead>
           <tbody>
-            {filteredStories.map((story, index) => (
+            {filteredStories.map((story) => (
               <tr key={story.id} style={{ borderBottom: isDarkMode ? '1px solid #334155' : '1px solid #f1f5f9', transition: 'background 0.2s ease' }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.background = isDarkMode ? '#334155' : '#f8fafc'
@@ -453,7 +452,16 @@ export default function Stories() {
                   e.currentTarget.style.background = 'transparent'
                 }}>
                 <td style={{ padding: '16px 24px', width: '300px' }}>
-                  <span style={{ fontWeight: '500', color: isDarkMode ? '#f1f5f9' : '#0f172a', fontSize: '14px' }}>{story.title}</span>
+                  <span style={{
+                    fontWeight: '500',
+                    color: isDarkMode ? '#f1f5f9' : '#0f172a',
+                    fontSize: '14px',
+                    display: '-webkit-box',
+                    WebkitLineClamp: 2,
+                    WebkitBoxOrient: 'vertical',
+                    overflow: 'hidden',
+                    wordBreak: 'break-word'
+                  }}>{story.title}</span>
                 </td>
                 <td style={{ padding: '16px 24px', color: isDarkMode ? '#94a3b8' : '#64748b', fontSize: '14px' }}>{story.author}</td>
                 <td style={{ padding: '16px 24px' }}>
@@ -463,7 +471,8 @@ export default function Stories() {
                     color: isDarkMode ? '#94a3b8' : '#475569',
                     borderRadius: '20px',
                     fontSize: '12px',
-                    fontWeight: '500'
+                    fontWeight: '500',
+                    whiteSpace: 'nowrap'
                   }}>
                     {story.category}
                   </span>
@@ -480,7 +489,8 @@ export default function Stories() {
                     borderRadius: '20px',
                     fontSize: '12px',
                     fontWeight: '500',
-                    textTransform: 'capitalize'
+                    textTransform: 'capitalize',
+                    whiteSpace: 'nowrap'
                   }}>
                     {story.displaySection === 'latest_stories' ? 'Latest Stories' :
                      story.displaySection === 'must_read' ? 'Must Read' :
@@ -502,30 +512,12 @@ export default function Stories() {
                 </td>
                 <td style={{ padding: '16px 24px', color: isDarkMode ? '#94a3b8' : '#64748b', fontSize: '14px' }}>{story.date}</td>
                 <td style={{ padding: '16px 24px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Clock style={{ width: '14px', height: '14px', color: isDarkMode ? '#94a3b8' : '#64748b' }} />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
+                    <Clock style={{ width: '14px', height: '14px', color: isDarkMode ? '#94a3b8' : '#64748b', flexShrink: 0 }} />
                     <span style={{ color: isDarkMode ? '#94a3b8' : '#64748b', fontSize: '14px' }}>{story.read_time || '5 min read'}</span>
                   </div>
                 </td>
                 <td style={{ padding: '16px 24px', color: isDarkMode ? '#94a3b8' : '#64748b', fontSize: '14px' }}>{story.views.toLocaleString()}</td>
-                <td style={{ padding: '16px 24px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    {story.likes > 0 ? (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <Heart style={{ width: '14px', height: '14px', color: '#be185d', fill: '#be185d' }} />
-                        <span style={{ fontSize: '11px', color: isDarkMode ? '#94a3b8' : '#64748b' }}>{story.likes}</span>
-                      </div>
-                    ) : (
-                      <span style={{ fontSize: '11px', color: isDarkMode ? '#64748b' : '#94a3b8' }}>0</span>
-                    )}
-                    {story.priority > 0 ? (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <BarChart3 style={{ width: '14px', height: '14px', color: '#059669' }} />
-                        <span style={{ fontSize: '11px', color: isDarkMode ? '#94a3b8' : '#64748b' }}>Prio: {story.priority}</span>
-                      </div>
-                    ) : null}
-                  </div>
-                </td>
                 <td style={{ padding: '16px 24px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '8px' }}>
                     <button

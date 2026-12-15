@@ -1,16 +1,42 @@
-import { useState, useEffect, useContext } from 'react'
+import { useState, useEffect, useContext, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
+import {
+  Bold, Italic, Strikethrough, Heading1, Heading2, Heading3,
+  List, ListOrdered, Quote, Code, Minus, Undo2, Redo2,
+  Image as ImageIcon, Eye, Settings2, X
+} from 'lucide-react'
 import api from '../services/api'
+import { COUNTRIES } from '../lib/countries'
 import { HeaderVisibilityContext, SidebarVisibilityContext, ThemeContext } from '../contexts/LayoutContexts'
+
+const inputStyle = (isDarkMode) => ({
+  width: '100%',
+  padding: '10px 14px',
+  background: isDarkMode ? '#0f172a' : '#f8fafc',
+  border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
+  borderRadius: '10px',
+  outline: 'none',
+  fontSize: '14px',
+  color: isDarkMode ? '#f1f5f9' : '#0f172a',
+  transition: 'all 0.2s ease'
+})
+
+const labelStyle = (isDarkMode) => ({
+  display: 'block',
+  fontSize: '13px',
+  fontWeight: '500',
+  color: isDarkMode ? '#94a3b8' : '#374151',
+  marginBottom: '6px'
+})
 
 export default function CreateStory() {
   const navigate = useNavigate()
   const { setHideHeader } = useContext(HeaderVisibilityContext)
   const { setHideSidebar } = useContext(SidebarVisibilityContext)
   const { isDarkMode } = useContext(ThemeContext)
-  
+
   const [formData, setFormData] = useState({
     title: '',
     author_id: '',
@@ -24,24 +50,15 @@ export default function CreateStory() {
     display_start_date: '',
     display_end_date: ''
   })
-  const [coverImageFile, setCoverImageFile] = useState(null)
-  const [coverImagePreview, setCoverImagePreview] = useState(null)
-  const [coverImageFile2, setCoverImageFile2] = useState(null)
-  const [coverImagePreview2, setCoverImagePreview2] = useState(null)
-  const [coverImageFile3, setCoverImageFile3] = useState(null)
-  const [coverImagePreview3, setCoverImagePreview3] = useState(null)
-  const [coverImageFile4, setCoverImageFile4] = useState(null)
-  const [coverImagePreview4, setCoverImagePreview4] = useState(null)
-  const [coverImageFile5, setCoverImageFile5] = useState(null)
-  const [coverImagePreview5, setCoverImagePreview5] = useState(null)
-  const [coverImageFile6, setCoverImageFile6] = useState(null)
-  const [coverImagePreview6, setCoverImagePreview6] = useState(null)
-  const [coverImageFile7, setCoverImageFile7] = useState(null)
-  const [coverImagePreview7, setCoverImagePreview7] = useState(null)
-  const [coverImageFile8, setCoverImageFile8] = useState(null)
-  const [coverImagePreview8, setCoverImagePreview8] = useState(null)
+  const [coverImages, setCoverImages] = useState(Array(8).fill(null))
+  const [coverPreviews, setCoverPreviews] = useState(Array(8).fill(null))
   const [authors, setAuthors] = useState([])
   const [categories, setCategories] = useState([])
+  const [showDetails, setShowDetails] = useState(false)
+  const [showPreview, setShowPreview] = useState(false)
+  const [previewHtml, setPreviewHtml] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [wordCount, setWordCount] = useState(0)
 
   useEffect(() => {
     setHideHeader(false)
@@ -74,118 +91,135 @@ export default function CreateStory() {
 
   const editor = useEditor({
     extensions: [StarterKit],
-    content: '<p>Start writing your story...</p>',
+    content: '',
     editorProps: {
       attributes: {
-        style: 'min-height: 450px; padding: 16px; outline: none;'
+        style: 'min-height: 55vh; padding: 8px 4px; outline: none; font-size: 17px; line-height: 1.8;'
       }
     },
     onUpdate: ({ editor }) => {
-      setFormData(prev => ({ ...prev, content: editor.getHTML() }))
+      const html = editor.getHTML()
+      setFormData(prev => ({ ...prev, content: html }))
+      updateWordCount(editor)
     },
   })
-  
+
+  const updateWordCount = (ed) => {
+    try {
+      setWordCount(ed.getText().split(/\s+/).filter(Boolean).length)
+    } catch {
+      // editor not ready
+    }
+  }
+
+  const readMinutes = useMemo(() => Math.max(1, Math.ceil(wordCount / 200)), [wordCount])
+
+  useEffect(() => {
+    if (editor && !editor.isDestroyed && wordCount === 0) {
+      updateWordCount(editor)
+    }
+  }, [editor, wordCount])
+
+  const buildPreviewHtml = (content) => {
+    if (!content) return ''
+    try {
+      const parser = new DOMParser()
+      const doc = parser.parseFromString(content, 'text/html')
+      const children = Array.from(doc.body.children)
+      const images = coverPreviews.slice(1).filter(Boolean)
+
+      if (images.length === 0 || children.length === 0) {
+        return doc.body.innerHTML
+      }
+
+      const getPositions = (total, imageCount) => {
+        if (imageCount === 0) return []
+        if (imageCount === 1) return [Math.floor(total * 0.5)]
+        if (imageCount === 2) return [Math.floor(total * 0.33), Math.floor(total * 0.66)]
+        if (imageCount === 3) return [0, Math.floor(total * 0.5), Math.max(0, total - 2)]
+        return [
+          0,
+          Math.floor(total * 0.35),
+          Math.floor(total * 0.65),
+          Math.max(0, total - 2)
+        ].slice(0, imageCount)
+      }
+
+      const positions = getPositions(children.length, images.length)
+      for (let i = images.length - 1; i >= 0; i--) {
+        const el = children[positions[i]]
+        if (!el) continue
+        const img = doc.createElement('img')
+        img.src = images[i]
+        img.alt = `Story image ${i + 2}`
+        img.className = i === images.length - 1
+          ? 'pv-img-full'
+          : (i % 2 === 0 ? 'pv-img-left' : 'pv-img-right')
+        el.after(img)
+      }
+
+      return doc.body.innerHTML
+    } catch {
+      return content
+    }
+  }
+
   const handleInputChange = (e) => {
     const { name, value } = e.target
     setFormData(prev => ({ ...prev, [name]: value }))
   }
-  
-  const handleCoverImageChange = (e) => {
+
+  const handleCoverImageChange = (index) => (e) => {
     const file = e.target.files[0]
-    if (file) {
-      setCoverImageFile(file)
-      const reader = new FileReader()
-      reader.onloadend = () => {
-        setCoverImagePreview(reader.result)
-      }
-      reader.readAsDataURL(file)
+    if (!file) return
+    setCoverImages(prev => {
+      const next = [...prev]
+      next[index] = file
+      return next
+    })
+    const reader = new FileReader()
+    reader.onloadend = () => {
+      setCoverPreviews(prev => {
+        const next = [...prev]
+        next[index] = reader.result
+        return next
+      })
     }
+    reader.readAsDataURL(file)
   }
 
-  const handleCoverImageChange2 = (e) => {
-    const file = e.target.files[0]
-    if (file) {
-      setCoverImageFile2(file)
-      const reader = new FileReader()
-      reader.onloadend = () => {
-        setCoverImagePreview2(reader.result)
-      }
-      reader.readAsDataURL(file)
-    }
+  const removeCoverImage = (index) => {
+    setCoverImages(prev => {
+      const next = [...prev]
+      next[index] = null
+      return next
+    })
+    setCoverPreviews(prev => {
+      const next = [...prev]
+      next[index] = null
+      return next
+    })
   }
 
-  const handleCoverImageChange3 = (e) => {
-    const file = e.target.files[0]
-    if (file) {
-      setCoverImageFile3(file)
-      const reader = new FileReader()
-      reader.onloadend = () => {
-        setCoverImagePreview3(reader.result)
-      }
-      reader.readAsDataURL(file)
-    }
-  }
+  const toolbarButtons = [
+    { icon: Bold, action: () => editor?.chain().focus().toggleBold().run(), isActive: editor?.isActive('bold'), title: 'Bold' },
+    { icon: Italic, action: () => editor?.chain().focus().toggleItalic().run(), isActive: editor?.isActive('italic'), title: 'Italic' },
+    { icon: Strikethrough, action: () => editor?.chain().focus().toggleStrike().run(), isActive: editor?.isActive('strike'), title: 'Strikethrough' },
+    { divider: true },
+    { icon: Heading1, action: () => editor?.chain().focus().toggleHeading({ level: 1 }).run(), isActive: editor?.isActive('heading', { level: 1 }), title: 'Heading 1' },
+    { icon: Heading2, action: () => editor?.chain().focus().toggleHeading({ level: 2 }).run(), isActive: editor?.isActive('heading', { level: 2 }), title: 'Heading 2' },
+    { icon: Heading3, action: () => editor?.chain().focus().toggleHeading({ level: 3 }).run(), isActive: editor?.isActive('heading', { level: 3 }), title: 'Heading 3' },
+    { divider: true },
+    { icon: List, action: () => editor?.chain().focus().toggleBulletList().run(), isActive: editor?.isActive('bulletList'), title: 'Bullet List' },
+    { icon: ListOrdered, action: () => editor?.chain().focus().toggleOrderedList().run(), isActive: editor?.isActive('orderedList'), title: 'Numbered List' },
+    { icon: Quote, action: () => editor?.chain().focus().toggleBlockquote().run(), isActive: editor?.isActive('blockquote'), title: 'Quote' },
+    { icon: Code, action: () => editor?.chain().focus().toggleCodeBlock().run(), isActive: editor?.isActive('codeBlock'), title: 'Code Block' },
+    { icon: Minus, action: () => editor?.chain().focus().setHorizontalRule().run(), title: 'Divider' },
+    { divider: true },
+    { icon: Undo2, action: () => editor?.chain().focus().undo().run(), isActive: false, title: 'Undo' },
+    { icon: Redo2, action: () => editor?.chain().focus().redo().run(), isActive: false, title: 'Redo' },
+  ]
 
-  const handleCoverImageChange4 = (e) => {
-    const file = e.target.files[0]
-    if (file) {
-      setCoverImageFile4(file)
-      const reader = new FileReader()
-      reader.onloadend = () => {
-        setCoverImagePreview4(reader.result)
-      }
-      reader.readAsDataURL(file)
-    }
-  }
-
-  const handleCoverImageChange5 = (e) => {
-    const file = e.target.files[0]
-    if (file) {
-      setCoverImageFile5(file)
-      const reader = new FileReader()
-      reader.onloadend = () => {
-        setCoverImagePreview5(reader.result)
-      }
-      reader.readAsDataURL(file)
-    }
-  }
-
-  const handleCoverImageChange6 = (e) => {
-    const file = e.target.files[0]
-    if (file) {
-      setCoverImageFile6(file)
-      const reader = new FileReader()
-      reader.onloadend = () => {
-        setCoverImagePreview6(reader.result)
-      }
-      reader.readAsDataURL(file)
-    }
-  }
-
-  const handleCoverImageChange7 = (e) => {
-    const file = e.target.files[0]
-    if (file) {
-      setCoverImageFile7(file)
-      const reader = new FileReader()
-      reader.onloadend = () => {
-        setCoverImagePreview7(reader.result)
-      }
-      reader.readAsDataURL(file)
-    }
-  }
-
-  const handleCoverImageChange8 = (e) => {
-    const file = e.target.files[0]
-    if (file) {
-      setCoverImageFile8(file)
-      const reader = new FileReader()
-      reader.onloadend = () => {
-        setCoverImagePreview8(reader.result)
-      }
-      reader.readAsDataURL(file)
-    }
-  }
-  
   const handleCreateStory = async (status) => {
     if (!formData.title || formData.title.trim() === '') {
       alert('Please fill in the title field')
@@ -199,11 +233,12 @@ export default function CreateStory() {
       alert('Please select a category')
       return
     }
-    if (!formData.content || formData.content.trim() === '' || formData.content === '<p>Start writing your story...</p>') {
+    if (!formData.content || formData.content.trim() === '' || formData.content === '<p></p>') {
       alert('Please add content to your story')
       return
     }
-    
+
+    setSaving(true)
     try {
       const formDataToSend = new FormData()
       formDataToSend.append('title', formData.title)
@@ -212,7 +247,7 @@ export default function CreateStory() {
       formDataToSend.append('country', formData.country)
       formDataToSend.append('content', formData.content)
       formDataToSend.append('status', status)
-      formDataToSend.append('read_time', formData.read_time)
+      formDataToSend.append('read_time', `${readMinutes} min read`)
       formDataToSend.append('display_section', formData.display_section)
       formDataToSend.append('display_order', formData.display_order)
       formDataToSend.append('priority', formData.priority)
@@ -222,695 +257,346 @@ export default function CreateStory() {
       if (formData.display_end_date) {
         formDataToSend.append('display_end_date', formData.display_end_date)
       }
-      if (coverImageFile) {
-        formDataToSend.append('cover_image', coverImageFile)
-      }
-      if (coverImageFile2) {
-        formDataToSend.append('cover_image_2', coverImageFile2)
-      }
-      if (coverImageFile3) {
-        formDataToSend.append('cover_image_3', coverImageFile3)
-      }
-      if (coverImageFile4) {
-        formDataToSend.append('cover_image_4', coverImageFile4)
-      }
-      if (coverImageFile5) {
-        formDataToSend.append('cover_image_5', coverImageFile5)
-      }
-      if (coverImageFile6) {
-        formDataToSend.append('cover_image_6', coverImageFile6)
-      }
-      if (coverImageFile7) {
-        formDataToSend.append('cover_image_7', coverImageFile7)
-      }
-      if (coverImageFile8) {
-        formDataToSend.append('cover_image_8', coverImageFile8)
-      }
-      
+      const fieldNames = ['cover_image', 'cover_image_2', 'cover_image_3', 'cover_image_4', 'cover_image_5', 'cover_image_6', 'cover_image_7', 'cover_image_8']
+      coverImages.forEach((file, i) => {
+        if (file) formDataToSend.append(fieldNames[i], file)
+      })
+
       await api.post('/stories', formDataToSend)
       alert('Story created successfully!')
       navigate('/dashboard/stories')
     } catch (error) {
       console.error('Failed to create story:', error)
       alert('Failed to create story: ' + error.message)
+    } finally {
+      setSaving(false)
     }
   }
 
+  const cardStyle = {
+    background: isDarkMode ? '#1e293b' : 'white',
+    borderRadius: '16px',
+    border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
+    boxShadow: '0 4px 20px rgba(0, 0, 0, 0.08)'
+  }
+
+  const editorTextColor = isDarkMode ? '#e2e8f0' : '#1e293b'
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', padding: '24px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', padding: '24px', maxWidth: '1400px', margin: '0 auto', width: '100%' }}>
+      {/* Header */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
         <div>
-          <h1 style={{ fontSize: '28px', fontWeight: 'bold', color: isDarkMode ? '#f1f5f9' : '#0f172a' }}>Create New Story</h1>
-          <p style={{ color: isDarkMode ? '#94a3b8' : '#64748b', marginTop: '4px' }}>Write and publish a new story</p>
+          <h1 style={{ fontSize: '26px', fontWeight: 'bold', color: isDarkMode ? '#f1f5f9' : '#0f172a' }}>Write a Story</h1>
+          <p style={{ color: isDarkMode ? '#94a3b8' : '#64748b', marginTop: '2px', fontSize: '14px' }}>
+            {wordCount.toLocaleString()} words · {readMinutes} min read
+          </p>
         </div>
-        <button
-          onClick={() => navigate('/dashboard/stories')}
-          style={{
-            padding: '8px 16px',
-            background: 'transparent',
-            border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-            borderRadius: '12px',
-            cursor: 'pointer',
-            fontSize: '14px',
-            fontWeight: '500',
-            color: isDarkMode ? '#94a3b8' : '#64748b',
-            transition: 'all 0.2s ease'
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.background = isDarkMode ? '#334155' : '#f8fafc'
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.background = 'transparent'
-          }}
-        >
-          Cancel
-        </button>
+        <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+          <button
+            onClick={() => {
+              if (!showPreview && editor && !editor.isDestroyed) {
+                try {
+                  const html = editor.getHTML()
+                  setFormData(prev => ({ ...prev, content: html }))
+                  setPreviewHtml(buildPreviewHtml(html))
+                } catch {
+                  setPreviewHtml(buildPreviewHtml(formData.content))
+                }
+              }
+              setShowPreview(!showPreview)
+            }}
+            style={{
+              display: 'flex', alignItems: 'center', gap: '6px',
+              padding: '8px 14px',
+              background: showPreview ? (isDarkMode ? '#334155' : '#e2e8f0') : 'transparent',
+              border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
+              borderRadius: '10px',
+              cursor: 'pointer',
+              fontSize: '13px',
+              fontWeight: '500',
+              color: isDarkMode ? '#cbd5e1' : '#475569'
+            }}
+          >
+            <Eye size={15} /> Preview
+          </button>
+          <button
+            onClick={() => setShowDetails(!showDetails)}
+            style={{
+              display: 'flex', alignItems: 'center', gap: '6px',
+              padding: '8px 14px',
+              background: showDetails ? (isDarkMode ? '#334155' : '#e2e8f0') : 'transparent',
+              border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
+              borderRadius: '10px',
+              cursor: 'pointer',
+              fontSize: '13px',
+              fontWeight: '500',
+              color: isDarkMode ? '#cbd5e1' : '#475569'
+            }}
+          >
+            <Settings2 size={15} /> Details
+          </button>
+          <button
+            onClick={() => navigate('/dashboard/stories')}
+            style={{
+              padding: '8px 16px',
+              background: 'transparent',
+              border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
+              borderRadius: '10px',
+              cursor: 'pointer',
+              fontSize: '13px',
+              fontWeight: '500',
+              color: isDarkMode ? '#94a3b8' : '#64748b'
+            }}
+          >
+            Cancel
+          </button>
+        </div>
       </div>
 
-      <div style={{
-        background: isDarkMode ? '#1e293b' : 'white',
-        borderRadius: '16px',
-        padding: '24px',
-        border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-        boxShadow: '0 4px 20px rgba(0, 0, 0, 0.08)'
-      }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '20px' }}>
-            <div>
-              <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: isDarkMode ? '#94a3b8' : '#374151', marginBottom: '8px' }}>Title</label>
-              <input
-                type="text"
-                name="title"
-                value={formData.title}
-                onChange={handleInputChange}
+      <div style={{ display: 'grid', gridTemplateColumns: showDetails ? '1fr 340px' : '1fr', gap: '20px', alignItems: 'start' }}>
+        {/* Writing surface */}
+        <div style={{ ...cardStyle, padding: '32px 40px', overflow: 'hidden' }}>
+          <input
+            type="text"
+            value={formData.title}
+            onChange={(e) => setFormData(prev => ({ ...prev, title: e.target.value }))}
+            placeholder="Untitled story"
+            style={{
+              width: '100%',
+              border: 'none',
+              outline: 'none',
+              background: 'transparent',
+              fontSize: '34px',
+              fontWeight: 'bold',
+              color: isDarkMode ? '#f1f5f9' : '#0f172a',
+              marginBottom: '4px'
+            }}
+          />
+          <div style={{ height: '1px', background: isDarkMode ? '#334155' : '#e2e8f0', margin: '12px 0 20px' }} />
+
+          {/* Toolbar */}
+          <div style={{
+            display: showPreview ? 'none' : 'flex',
+            alignItems: 'center',
+            gap: '4px',
+            flexWrap: 'wrap',
+            padding: '8px 10px',
+            marginBottom: '16px',
+            background: isDarkMode ? '#0f172a' : '#f8fafc',
+            border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
+            borderRadius: '12px'
+          }}>
+            {toolbarButtons.map((btn, i) => btn.divider ? (
+              <div key={i} style={{ width: '1px', height: '20px', background: isDarkMode ? '#334155' : '#e2e8f0', margin: '0 6px' }} />
+            ) : (
+              <button
+                key={i}
+                onClick={btn.action}
+                title={btn.title}
                 style={{
-                  width: '100%',
-                  padding: '12px 16px',
-                  background: isDarkMode ? '#0f172a' : '#f8fafc',
-                  border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                  borderRadius: '12px',
-                  outline: 'none',
-                  fontSize: '14px',
-                  color: isDarkMode ? '#f1f5f9' : '#0f172a',
-                  transition: 'all 0.2s ease'
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: '34px',
+                  height: '34px',
+                  border: 'none',
+                  borderRadius: '8px',
+                  cursor: 'pointer',
+                  background: btn.isActive ? (isDarkMode ? '#4f46e5' : '#ede9fe') : 'transparent',
+                  color: btn.isActive ? (isDarkMode ? '#fff' : '#7c3aed') : (isDarkMode ? '#94a3b8' : '#64748b'),
+                  transition: 'all 0.15s ease'
                 }}
-                onFocus={(e) => {
-                  e.currentTarget.style.borderColor = '#7c3aed'
-                  e.currentTarget.style.boxShadow = '0 0 0 3px rgba(124, 58, 237, 0.1)'
-                }}
-                onBlur={(e) => {
-                  e.currentTarget.style.borderColor = isDarkMode ? '#334155' : '#e2e8f0'
-                  e.currentTarget.style.boxShadow = 'none'
-                }}
-              />
+                onMouseEnter={(e) => { if (!btn.isActive) e.currentTarget.style.background = isDarkMode ? '#334155' : '#e2e8f0' }}
+                onMouseLeave={(e) => { if (!btn.isActive) e.currentTarget.style.background = 'transparent' }}
+              >
+                <btn.icon size={16} />
+              </button>
+            ))}
+          </div>
+
+          {/* Editor (kept mounted) + Preview */}
+          <div style={{ display: showPreview ? 'none' : 'block' }}>
+            <EditorContent editor={editor} />
+          </div>
+          {showPreview && (
+            <div
+              className="story-preview"
+              style={{
+                minHeight: '55vh',
+                fontSize: '17px',
+                lineHeight: '1.8',
+                color: editorTextColor,
+                padding: '8px 4px'
+              }}
+            >
+              {coverPreviews[0] && (
+                <img
+                  src={coverPreviews[0]}
+                  alt="Cover"
+                  style={{ width: '100%', maxHeight: '420px', objectFit: 'cover', borderRadius: '12px', marginBottom: '24px', display: 'block' }}
+                />
+              )}
+              <div className="story-preview-body" dangerouslySetInnerHTML={{ __html: previewHtml || '<p style="color:#94a3b8">Nothing to preview yet.</p>' }} />
             </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: isDarkMode ? '#94a3b8' : '#374151', marginBottom: '8px' }}>Read Time</label>
-              <input
-                type="text"
-                name="read_time"
-                value={formData.read_time}
-                onChange={handleInputChange}
-                placeholder="e.g., 5 min read"
+          )}
+
+          {/* Footer stats + actions */}
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            marginTop: '24px',
+            paddingTop: '16px',
+            borderTop: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
+            flexWrap: 'wrap',
+            gap: '12px'
+          }}>
+            <span style={{ fontSize: '13px', color: isDarkMode ? '#64748b' : '#94a3b8' }}>
+              {wordCount.toLocaleString()} words · ~{readMinutes} min read
+            </span>
+            <div style={{ display: 'flex', gap: '10px' }}>
+              <button
+                onClick={() => handleCreateStory('draft')}
+                disabled={saving}
                 style={{
-                  width: '100%',
-                  padding: '12px 16px',
-                  background: isDarkMode ? '#0f172a' : '#f8fafc',
+                  padding: '10px 20px',
+                  background: 'transparent',
                   border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                  borderRadius: '12px',
-                  outline: 'none',
+                  borderRadius: '10px',
+                  cursor: saving ? 'not-allowed' : 'pointer',
                   fontSize: '14px',
-                  color: isDarkMode ? '#f1f5f9' : '#0f172a',
-                  transition: 'all 0.2s ease'
+                  fontWeight: '500',
+                  color: isDarkMode ? '#94a3b8' : '#64748b',
+                  opacity: saving ? 0.6 : 1
                 }}
-                onFocus={(e) => {
-                  e.currentTarget.style.borderColor = '#7c3aed'
-                  e.currentTarget.style.boxShadow = '0 0 0 3px rgba(124, 58, 237, 0.1)'
+              >
+                Save as Draft
+              </button>
+              <button
+                onClick={() => handleCreateStory('published')}
+                disabled={saving}
+                style={{
+                  padding: '10px 20px',
+                  background: 'linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%)',
+                  border: 'none',
+                  borderRadius: '10px',
+                  cursor: saving ? 'not-allowed' : 'pointer',
+                  fontSize: '14px',
+                  fontWeight: '500',
+                  color: 'white',
+                  boxShadow: '0 4px 12px rgba(124, 58, 237, 0.3)',
+                  opacity: saving ? 0.7 : 1
                 }}
-                onBlur={(e) => {
-                  e.currentTarget.style.borderColor = isDarkMode ? '#334155' : '#e2e8f0'
-                  e.currentTarget.style.boxShadow = 'none'
-                }}
-              />
+              >
+                {saving ? 'Saving...' : 'Publish'}
+              </button>
             </div>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '20px' }}>
+        </div>
+
+        {/* Details sidebar */}
+        {showDetails && (
+          <div style={{ ...cardStyle, padding: '20px', display: 'flex', flexDirection: 'column', gap: '18px' }}>
+            <h2 style={{ fontSize: '15px', fontWeight: '600', color: isDarkMode ? '#e2e8f0' : '#0f172a', margin: 0 }}>Story Details</h2>
+
             <div>
-              <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: isDarkMode ? '#94a3b8' : '#374151', marginBottom: '8px' }}>Author</label>
-              <select name="author_id" value={formData.author_id} onChange={handleInputChange} style={{
-                width: '100%',
-                padding: '12px 16px',
-                background: isDarkMode ? '#0f172a' : '#f8fafc',
-                border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                borderRadius: '12px',
-                outline: 'none',
-                fontSize: '14px',
-                color: isDarkMode ? '#f1f5f9' : '#0f172a',
-                cursor: 'pointer',
-                transition: 'all 0.2s ease'
-              }}
-              onFocus={(e) => {
-                e.currentTarget.style.borderColor = '#7c3aed'
-                e.currentTarget.style.boxShadow = '0 0 0 3px rgba(124, 58, 237, 0.1)'
-              }}
-              onBlur={(e) => {
-                e.currentTarget.style.borderColor = isDarkMode ? '#334155' : '#e2e8f0'
-                e.currentTarget.style.boxShadow = 'none'
-              }}>
+              <label style={labelStyle(isDarkMode)}>Author</label>
+              <select name="author_id" value={formData.author_id} onChange={handleInputChange} style={{ ...inputStyle(isDarkMode), cursor: 'pointer' }}>
                 <option value="">Select author...</option>
                 {authors.map(author => (
                   <option key={author.id} value={author.id}>{author.name}</option>
                 ))}
               </select>
             </div>
+
             <div>
-              <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: isDarkMode ? '#94a3b8' : '#374151', marginBottom: '8px' }}>Category</label>
-              <select name="category" value={formData.category} onChange={handleInputChange} style={{
-                width: '100%',
-                padding: '12px 16px',
-                background: isDarkMode ? '#0f172a' : '#f8fafc',
-                border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                borderRadius: '12px',
-                outline: 'none',
-                fontSize: '14px',
-                color: isDarkMode ? '#f1f5f9' : '#0f172a',
-                cursor: 'pointer',
-                transition: 'all 0.2s ease'
-              }}
-              onFocus={(e) => {
-                e.currentTarget.style.borderColor = '#7c3aed'
-                e.currentTarget.style.boxShadow = '0 0 0 3px rgba(124, 58, 237, 0.1)'
-              }}
-              onBlur={(e) => {
-                e.currentTarget.style.borderColor = isDarkMode ? '#334155' : '#e2e8f0'
-                e.currentTarget.style.boxShadow = 'none'
-              }}>
+              <label style={labelStyle(isDarkMode)}>Category</label>
+              <select name="category" value={formData.category} onChange={handleInputChange} style={{ ...inputStyle(isDarkMode), cursor: 'pointer' }}>
                 <option value="">Select category...</option>
                 {categories.map(category => (
                   <option key={category.id} value={category.name}>{category.name}</option>
                 ))}
               </select>
             </div>
+
             <div>
-              <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: isDarkMode ? '#94a3b8' : '#374151', marginBottom: '8px' }}>Country</label>
-              <input
-                type="text"
-                name="country"
-                value={formData.country}
-                onChange={handleInputChange}
-                placeholder="e.g., Kenya"
-                style={{
-                  width: '100%',
-                  padding: '12px 16px',
-                  background: isDarkMode ? '#0f172a' : '#f8fafc',
-                  border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                  borderRadius: '12px',
-                  outline: 'none',
-                  fontSize: '14px',
-                  color: isDarkMode ? '#f1f5f9' : '#0f172a',
-                  transition: 'all 0.2s ease'
-                }}
-                onFocus={(e) => {
-                  e.currentTarget.style.borderColor = '#7c3aed'
-                  e.currentTarget.style.boxShadow = '0 0 0 3px rgba(124, 58, 237, 0.1)'
-                }}
-                onBlur={(e) => {
-                  e.currentTarget.style.borderColor = isDarkMode ? '#334155' : '#e2e8f0'
-                  e.currentTarget.style.boxShadow = 'none'
-                }}
-              />
+              <label style={labelStyle(isDarkMode)}>Country</label>
+              <select name="country" value={formData.country} onChange={handleInputChange} style={{ ...inputStyle(isDarkMode), cursor: 'pointer' }}>
+                <option value="">Select country...</option>
+                {formData.country && !COUNTRIES.includes(formData.country) && (
+                  <option value={formData.country}>{formData.country}</option>
+                )}
+                {COUNTRIES.map(country => (
+                  <option key={country} value={country}>{country}</option>
+                ))}
+              </select>
             </div>
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: isDarkMode ? '#94a3b8' : '#374151', marginBottom: '8px' }}>Display Section</label>
-            <select name="display_section" value={formData.display_section} onChange={handleInputChange} style={{
-              width: '100%',
-              padding: '12px 16px',
-              background: isDarkMode ? '#0f172a' : '#f8fafc',
-              border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-              borderRadius: '12px',
-              outline: 'none',
-              fontSize: '14px',
-              color: isDarkMode ? '#f1f5f9' : '#0f172a',
-              cursor: 'pointer',
-              transition: 'all 0.2s ease'
-            }}
-            onFocus={(e) => {
-              e.currentTarget.style.borderColor = '#7c3aed'
-              e.currentTarget.style.boxShadow = '0 0 0 3px rgba(124, 58, 237, 0.1)'
-            }}
-            onBlur={(e) => {
-              e.currentTarget.style.borderColor = isDarkMode ? '#334155' : '#e2e8f0'
-              e.currentTarget.style.boxShadow = 'none'
-            }}>
-              <option value="default">Default</option>
-              <option value="latest_stories">Latest Stories</option>
-              <option value="must_read">Must Read</option>
-              <option value="innovation">Innovation</option>
-            </select>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+
             <div>
-              <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: isDarkMode ? '#94a3b8' : '#374151', marginBottom: '8px' }}>Display Order</label>
-              <input
-                type="number"
-                name="display_order"
-                value={formData.display_order}
-                onChange={handleInputChange}
-                min="0"
-                placeholder="0"
-                style={{
-                  width: '100%',
-                  padding: '12px 16px',
-                  background: isDarkMode ? '#0f172a' : '#f8fafc',
-                  border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                  borderRadius: '12px',
-                  outline: 'none',
-                  fontSize: '14px',
-                  color: isDarkMode ? '#f1f5f9' : '#0f172a',
-                  transition: 'all 0.2s ease'
-                }}
-                onFocus={(e) => {
-                  e.currentTarget.style.borderColor = '#7c3aed'
-                  e.currentTarget.style.boxShadow = '0 0 0 3px rgba(124, 58, 237, 0.1)'
-                }}
-                onBlur={(e) => {
-                  e.currentTarget.style.borderColor = isDarkMode ? '#334155' : '#e2e8f0'
-                  e.currentTarget.style.boxShadow = 'none'
-                }}
-              />
+              <label style={labelStyle(isDarkMode)}>Display Section</label>
+              <select name="display_section" value={formData.display_section} onChange={handleInputChange} style={{ ...inputStyle(isDarkMode), cursor: 'pointer' }}>
+                <option value="default">Default</option>
+                <option value="latest_stories">Latest Stories</option>
+                <option value="must_read">Must Read</option>
+                <option value="innovation">Innovation</option>
+              </select>
             </div>
+
+            <div style={{ height: '1px', background: isDarkMode ? '#334155' : '#e2e8f0' }} />
+
             <div>
-              <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: isDarkMode ? '#94a3b8' : '#374151', marginBottom: '8px' }}>Priority</label>
-              <input
-                type="number"
-                name="priority"
-                value={formData.priority}
-                onChange={handleInputChange}
-                min="0"
-                placeholder="0"
-                style={{
-                  width: '100%',
-                  padding: '12px 16px',
-                  background: isDarkMode ? '#0f172a' : '#f8fafc',
-                  border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                  borderRadius: '12px',
-                  outline: 'none',
-                  fontSize: '14px',
-                  color: isDarkMode ? '#f1f5f9' : '#0f172a',
-                  transition: 'all 0.2s ease'
-                }}
-                onFocus={(e) => {
-                  e.currentTarget.style.borderColor = '#7c3aed'
-                  e.currentTarget.style.boxShadow = '0 0 0 3px rgba(124, 58, 237, 0.1)'
-                }}
-                onBlur={(e) => {
-                  e.currentTarget.style.borderColor = isDarkMode ? '#334155' : '#e2e8f0'
-                  e.currentTarget.style.boxShadow = 'none'
-                }}
-              />
+              <label style={labelStyle(isDarkMode)}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><ImageIcon size={14} /> Cover Image</span>
+              </label>
+              <input type="file" accept="image/*" onChange={handleCoverImageChange(0)} style={{ ...inputStyle(isDarkMode), padding: '8px', fontSize: '12px', cursor: 'pointer' }} />
+              {coverPreviews[0] && (
+                <div style={{ position: 'relative', marginTop: '8px' }}>
+                  <img src={coverPreviews[0]} alt="Cover preview" style={{ width: '100%', maxHeight: '180px', objectFit: 'cover', borderRadius: '8px' }} />
+                  <button onClick={() => removeCoverImage(0)} style={{ position: 'absolute', top: '6px', right: '6px', background: 'rgba(0,0,0,0.6)', border: 'none', borderRadius: '50%', width: '24px', height: '24px', cursor: 'pointer', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <X size={14} />
+                  </button>
+                </div>
+              )}
             </div>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+
             <div>
-              <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: isDarkMode ? '#94a3b8' : '#374151', marginBottom: '8px' }}>Display Start Date (Optional)</label>
-              <input
-                type="date"
-                name="display_start_date"
-                value={formData.display_start_date}
-                onChange={handleInputChange}
-                style={{
-                  width: '100%',
-                  padding: '12px 16px',
-                  background: isDarkMode ? '#0f172a' : '#f8fafc',
-                  border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                  borderRadius: '12px',
-                  outline: 'none',
-                  fontSize: '14px',
-                  color: isDarkMode ? '#f1f5f9' : '#0f172a',
-                  transition: 'all 0.2s ease'
-                }}
-                onFocus={(e) => {
-                  e.currentTarget.style.borderColor = '#7c3aed'
-                  e.currentTarget.style.boxShadow = '0 0 0 3px rgba(124, 58, 237, 0.1)'
-                }}
-                onBlur={(e) => {
-                  e.currentTarget.style.borderColor = isDarkMode ? '#334155' : '#e2e8f0'
-                  e.currentTarget.style.boxShadow = 'none'
-                }}
-              />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: isDarkMode ? '#94a3b8' : '#374151', marginBottom: '8px' }}>Display End Date (Optional)</label>
-              <input
-                type="date"
-                name="display_end_date"
-                value={formData.display_end_date}
-                onChange={handleInputChange}
-                style={{
-                  width: '100%',
-                  padding: '12px 16px',
-                  background: isDarkMode ? '#0f172a' : '#f8fafc',
-                  border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                  borderRadius: '12px',
-                  outline: 'none',
-                  fontSize: '14px',
-                  color: isDarkMode ? '#f1f5f9' : '#0f172a',
-                  transition: 'all 0.2s ease'
-                }}
-                onFocus={(e) => {
-                  e.currentTarget.style.borderColor = '#7c3aed'
-                  e.currentTarget.style.boxShadow = '0 0 0 3px rgba(124, 58, 237, 0.1)'
-                }}
-                onBlur={(e) => {
-                  e.currentTarget.style.borderColor = isDarkMode ? '#334155' : '#e2e8f0'
-                  e.currentTarget.style.boxShadow = 'none'
-                }}
-              />
-            </div>
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: isDarkMode ? '#94a3b8' : '#374151', marginBottom: '8px' }}>Cover Image</label>
-            <input
-              type="file"
-              accept="image/*"
-              onChange={handleCoverImageChange}
-              style={{
-                width: '100%',
-                padding: '8px 12px',
-                background: isDarkMode ? '#0f172a' : '#f8fafc',
-                border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                borderRadius: '8px',
-                outline: 'none',
-                fontSize: '13px',
-                color: isDarkMode ? '#f1f5f9' : '#0f172a',
-                cursor: 'pointer'
-              }}
-            />
-            {coverImagePreview && (
-              <div style={{ marginTop: '8px', position: 'relative' }}>
-                <img
-                  src={coverImagePreview}
-                  alt="Cover preview"
-                  style={{
-                    width: '100%',
-                    maxHeight: '200px',
-                    objectFit: 'cover',
-                    borderRadius: '8px'
-                  }}
-                />
-              </div>
-            )}
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: isDarkMode ? '#94a3b8' : '#374151', marginBottom: '8px' }}>Featured Images (2-8)</label>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', marginTop: '8px' }}>
-              <div>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleCoverImageChange2}
-                  style={{
-                    width: '100%',
-                    padding: '6px 8px',
-                    background: isDarkMode ? '#0f172a' : '#f8fafc',
-                    border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                    borderRadius: '6px',
-                    outline: 'none',
-                    fontSize: '11px',
-                    color: isDarkMode ? '#f1f5f9' : '#0f172a',
-                    cursor: 'pointer'
-                  }}
-                />
-                {coverImagePreview2 && (
-                  <img
-                    src={coverImagePreview2}
-                    alt="Featured image 2 preview"
-                    style={{
-                      width: '100%',
-                      height: '100px',
-                      objectFit: 'cover',
-                      borderRadius: '6px',
-                      marginTop: '6px'
-                    }}
-                  />
-                )}
-              </div>
-              <div>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleCoverImageChange3}
-                  style={{
-                    width: '100%',
-                    padding: '6px 8px',
-                    background: isDarkMode ? '#0f172a' : '#f8fafc',
-                    border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                    borderRadius: '6px',
-                    outline: 'none',
-                    fontSize: '11px',
-                    color: isDarkMode ? '#f1f5f9' : '#0f172a',
-                    cursor: 'pointer'
-                  }}
-                />
-                {coverImagePreview3 && (
-                  <img
-                    src={coverImagePreview3}
-                    alt="Featured image 3 preview"
-                    style={{
-                      width: '100%',
-                      height: '100px',
-                      objectFit: 'cover',
-                      borderRadius: '6px',
-                      marginTop: '6px'
-                    }}
-                  />
-                )}
-              </div>
-              <div>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleCoverImageChange4}
-                  style={{
-                    width: '100%',
-                    padding: '6px 8px',
-                    background: isDarkMode ? '#0f172a' : '#f8fafc',
-                    border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                    borderRadius: '6px',
-                    outline: 'none',
-                    fontSize: '11px',
-                    color: isDarkMode ? '#f1f5f9' : '#0f172a',
-                    cursor: 'pointer'
-                  }}
-                />
-                {coverImagePreview4 && (
-                  <img
-                    src={coverImagePreview4}
-                    alt="Featured image 4 preview"
-                    style={{
-                      width: '100%',
-                      height: '100px',
-                      objectFit: 'cover',
-                      borderRadius: '6px',
-                      marginTop: '6px'
-                    }}
-                  />
-                )}
-              </div>
-              <div>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleCoverImageChange5}
-                  style={{
-                    width: '100%',
-                    padding: '6px 8px',
-                    background: isDarkMode ? '#0f172a' : '#f8fafc',
-                    border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                    borderRadius: '6px',
-                    outline: 'none',
-                    fontSize: '11px',
-                    color: isDarkMode ? '#f1f5f9' : '#0f172a',
-                    cursor: 'pointer'
-                  }}
-                />
-                {coverImagePreview5 && (
-                  <img
-                    src={coverImagePreview5}
-                    alt="Featured image 5 preview"
-                    style={{
-                      width: '100%',
-                      height: '100px',
-                      objectFit: 'cover',
-                      borderRadius: '6px',
-                      marginTop: '6px'
-                    }}
-                  />
-                )}
-              </div>
-              <div>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleCoverImageChange6}
-                  style={{
-                    width: '100%',
-                    padding: '6px 8px',
-                    background: isDarkMode ? '#0f172a' : '#f8fafc',
-                    border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                    borderRadius: '6px',
-                    outline: 'none',
-                    fontSize: '11px',
-                    color: isDarkMode ? '#f1f5f9' : '#0f172a',
-                    cursor: 'pointer'
-                  }}
-                />
-                {coverImagePreview6 && (
-                  <img
-                    src={coverImagePreview6}
-                    alt="Featured image 6 preview"
-                    style={{
-                      width: '100%',
-                      height: '100px',
-                      objectFit: 'cover',
-                      borderRadius: '6px',
-                      marginTop: '6px'
-                    }}
-                  />
-                )}
-              </div>
-              <div>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleCoverImageChange7}
-                  style={{
-                    width: '100%',
-                    padding: '6px 8px',
-                    background: isDarkMode ? '#0f172a' : '#f8fafc',
-                    border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                    borderRadius: '6px',
-                    outline: 'none',
-                    fontSize: '11px',
-                    color: isDarkMode ? '#f1f5f9' : '#0f172a',
-                    cursor: 'pointer'
-                  }}
-                />
-                {coverImagePreview7 && (
-                  <img
-                    src={coverImagePreview7}
-                    alt="Featured image 7 preview"
-                    style={{
-                      width: '100%',
-                      height: '100px',
-                      objectFit: 'cover',
-                      borderRadius: '6px',
-                      marginTop: '6px'
-                    }}
-                  />
-                )}
-              </div>
-              <div>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleCoverImageChange8}
-                  style={{
-                    width: '100%',
-                    padding: '6px 8px',
-                    background: isDarkMode ? '#0f172a' : '#f8fafc',
-                    border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                    borderRadius: '6px',
-                    outline: 'none',
-                    fontSize: '11px',
-                    color: isDarkMode ? '#f1f5f9' : '#0f172a',
-                    cursor: 'pointer'
-                  }}
-                />
-                {coverImagePreview8 && (
-                  <img
-                    src={coverImagePreview8}
-                    alt="Featured image 8 preview"
-                    style={{
-                      width: '100%',
-                      height: '100px',
-                      objectFit: 'cover',
-                      borderRadius: '6px',
-                      marginTop: '6px'
-                    }}
-                  />
-                )}
+              <label style={labelStyle(isDarkMode)}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><ImageIcon size={14} /> Featured Images (2–8)</span>
+              </label>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px' }}>
+                {coverPreviews.slice(1).map((preview, i) => {
+                  const index = i + 1
+                  return (
+                    <div key={index} style={{ position: 'relative' }}>
+                      {preview ? (
+                        <>
+                          <img src={preview} alt={`Featured ${index + 1}`} style={{ width: '100%', height: '70px', objectFit: 'cover', borderRadius: '6px' }} />
+                          <button onClick={() => removeCoverImage(index)} style={{ position: 'absolute', top: '3px', right: '3px', background: 'rgba(0,0,0,0.6)', border: 'none', borderRadius: '50%', width: '18px', height: '18px', cursor: 'pointer', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}>
+                            <X size={11} />
+                          </button>
+                        </>
+                      ) : (
+                        <label style={{
+                          display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          width: '100%', height: '70px',
+                          border: isDarkMode ? '1px dashed #334155' : '1px dashed #cbd5e1',
+                          borderRadius: '6px', cursor: 'pointer',
+                          color: isDarkMode ? '#475569' : '#94a3b8', fontSize: '18px'
+                        }}>
+                          +
+                          <input type="file" accept="image/*" onChange={handleCoverImageChange(index)} style={{ display: 'none' }} />
+                        </label>
+                      )}
+                    </div>
+                  )
+                })}
               </div>
             </div>
           </div>
-          <div>
-            <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: isDarkMode ? '#94a3b8' : '#374151', marginBottom: '8px' }}>Content</label>
-            <div style={{
-              border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-              borderRadius: '12px',
-              overflow: 'hidden', 
-              background: isDarkMode ? '#0f172a' : 'white',
-              minHeight: '500px',
-              boxShadow: '0 1px 3px rgba(0, 0, 0, 0.05)'
-            }}>
-              <div style={{ padding: '8px' }}>
-                <EditorContent editor={editor} />
-              </div>
-            </div>
-          </div>
-        </div>
+        )}
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
-        <button 
-          onClick={() => handleCreateStory('draft')}
-          style={{
-            padding: '10px 20px',
-            background: 'transparent',
-            border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-            borderRadius: '12px',
-            cursor: 'pointer',
-            fontSize: '14px',
-            fontWeight: '500',
-            color: isDarkMode ? '#94a3b8' : '#64748b',
-            transition: 'all 0.2s ease'
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.background = isDarkMode ? '#334155' : '#f8fafc'
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.background = 'transparent'
-          }}
-        >
-          Save as Draft
-        </button>
-        <button 
-          onClick={() => handleCreateStory('published')}
-          style={{
-            padding: '10px 20px',
-            background: 'linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%)',
-            border: 'none',
-            borderRadius: '12px',
-            cursor: 'pointer',
-            fontSize: '14px',
-            fontWeight: '500',
-            color: 'white',
-            boxShadow: '0 4px 12px rgba(124, 58, 237, 0.3)',
-            transition: 'all 0.2s ease'
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.transform = 'translateY(-2px)'
-            e.currentTarget.style.boxShadow = '0 6px 16px rgba(124, 58, 237, 0.4)'
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.transform = 'translateY(0)'
-            e.currentTarget.style.boxShadow = '0 4px 12px rgba(124, 58, 237, 0.3)'
-          }}
-        >
-          Publish
-        </button>
-      </div>
     </div>
   )
 }

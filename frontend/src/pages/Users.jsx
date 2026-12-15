@@ -1,6 +1,7 @@
 import { useState, useEffect, useContext } from 'react'
 import { Shield, Trash2, User as UserIcon, Users as UsersIcon, Plus, Edit } from 'lucide-react'
 import api from '../services/api'
+import { COUNTRY_CODES } from '../lib/countries'
 import { HeaderVisibilityContext, SidebarVisibilityContext } from '../contexts/LayoutContexts'
 
 export default function Users() {
@@ -14,11 +15,7 @@ export default function Users() {
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [editingUserId, setEditingUserId] = useState(null)
   const [formData, setFormData] = useState({
-    username: '',
     email: '',
-    password: '',
-    first_name: '',
-    last_name: '',
     phone: '',
     country: '',
     role: 'user'
@@ -29,11 +26,11 @@ export default function Users() {
     fetchUsers()
   }, [])
 
-  // Hide header when create modal is open (keep sidebar visible)
+  // Keep header and sidebar visible
   useEffect(() => {
-    setHideHeader(showCreateModal)
+    setHideHeader(false)
     setHideSidebar(false)
-  }, [showCreateModal, setHideHeader, setHideSidebar])
+  }, [setHideHeader, setHideSidebar])
 
   const fetchUsers = async () => {
     try {
@@ -105,30 +102,31 @@ export default function Users() {
     setFormData(prev => ({ ...prev, [name]: value }))
   }
 
-  const handleCreateUser = async () => {
-    if (!formData.username || formData.username.trim() === '') {
-      alert('Please fill in the username field')
-      return
-    }
+  const DEFAULT_PASSWORD = 'Trendora@1234'
 
+  const handleCreateUser = async () => {
     if (!formData.email || formData.email.trim() === '') {
       alert('Please fill in the email field')
       return
     }
 
-    if (!formData.password || formData.password.trim() === '') {
-      alert('Please fill in the password field')
-      return
-    }
+    const name = formData.email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
 
     try {
-      const response = await api.post('/auth/register', formData)
+      const response = await api.post('/auth/register', {
+        name,
+        email: formData.email,
+        password: DEFAULT_PASSWORD,
+        role: formData.role,
+        phone: formData.phone || undefined,
+        country: formData.country || undefined
+      })
       console.log('User created with response:', response)
       setShowCreateModal(false)
-      setFormData({ username: '', email: '', password: '', first_name: '', last_name: '', phone: '', country: '', role: 'user' })
+      setFormData({ email: '', phone: '', country: '', role: 'user' })
       const data = await api.get('/users')
       setUsers(data)
-      alert(`User created successfully! Membership number: ${response.membership_number || 'Not assigned'}`)
+      alert(`User created successfully!\n\nDefault password: ${DEFAULT_PASSWORD}\n\nShare this with the user — they can change it after first login.`)
     } catch (error) {
       console.error('Failed to create user:', error)
       alert('Failed to create user: ' + (error.message || 'Unknown error'))
@@ -159,37 +157,63 @@ export default function Users() {
           <h1 style={{ fontSize: '24px', fontWeight: 'bold', color: 'var(--text-primary)' }}>User Management</h1>
           <p style={{ color: 'var(--text-secondary)', marginTop: '2px', fontSize: '13px' }}>Manage user accounts and permissions</p>
         </div>
-        <button
-          onClick={() => setShowCreateModal(true)}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            background: 'linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%)',
-            color: 'white',
-            padding: '10px 20px',
-            borderRadius: '12px',
-            border: 'none',
-            cursor: 'pointer',
-            fontSize: '14px',
-            fontWeight: '500',
-            boxShadow: '0 4px 12px rgba(124, 58, 237, 0.3)',
-            transition: 'all 0.2s ease'
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.transform = 'translateY(-2px)'
-            e.currentTarget.style.boxShadow = '0 6px 16px rgba(124, 58, 237, 0.4)'
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.transform = 'translateY(0)'
-            e.currentTarget.style.boxShadow = '0 4px 12px rgba(124, 58, 237, 0.3)'
-          }}
-        >
-          <Plus style={{ width: '20px', height: '20px' }} />
-          Add User
-        </button>
+        {showCreateModal ? (
+          <button
+            onClick={() => {
+              setShowCreateModal(false)
+              setFormData({ email: '', phone: '', country: '', role: 'user' })
+            }}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              background: 'transparent',
+              color: 'var(--text-secondary)',
+              padding: '10px 20px',
+              borderRadius: '12px',
+              border: '1px solid var(--border-color)',
+              cursor: 'pointer',
+              fontSize: '14px',
+              fontWeight: '500',
+              transition: 'all 0.2s ease'
+            }}
+          >
+            ← Back to Users
+          </button>
+        ) : (
+          <button
+            onClick={() => setShowCreateModal(true)}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              background: 'linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%)',
+              color: 'white',
+              padding: '10px 20px',
+              borderRadius: '12px',
+              border: 'none',
+              cursor: 'pointer',
+              fontSize: '14px',
+              fontWeight: '500',
+              boxShadow: '0 4px 12px rgba(124, 58, 237, 0.3)',
+              transition: 'all 0.2s ease'
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.transform = 'translateY(-2px)'
+              e.currentTarget.style.boxShadow = '0 6px 16px rgba(124, 58, 237, 0.4)'
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.transform = 'translateY(0)'
+              e.currentTarget.style.boxShadow = '0 4px 12px rgba(124, 58, 237, 0.3)'
+            }}
+          >
+            <Plus style={{ width: '20px', height: '20px' }} />
+            Add User
+          </button>
+        )}
       </div>
 
+      {!showCreateModal && (<>
       {/* Stats */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '24px' }}>
         <div style={{
@@ -324,7 +348,7 @@ export default function Users() {
               <th style={{ textAlign: 'left', padding: '12px 16px', fontSize: '13px', fontWeight: '600', color: 'var(--text-primary)' }}>Phone</th>
               <th style={{ textAlign: 'left', padding: '12px 16px', fontSize: '13px', fontWeight: '600', color: 'var(--text-primary)' }}>Country</th>
               <th style={{ textAlign: 'left', padding: '12px 16px', fontSize: '13px', fontWeight: '600', color: 'var(--text-primary)' }}>Role</th>
-              <th style={{ textAlign: 'left', padding: '12px 16px', fontSize: '13px', fontWeight: '600', color: 'var(--text-primary)' }}>Joined</th>
+              <th style={{ textAlign: 'left', padding: '12px 16px', fontSize: '13px', fontWeight: '600', color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>Joined</th>
               <th style={{ textAlign: 'right', padding: '12px 16px', fontSize: '13px', fontWeight: '600', color: 'var(--text-primary)' }}>Actions</th>
             </tr>
           </thead>
@@ -450,7 +474,7 @@ export default function Users() {
                     </div>
                   )}
                 </td>
-                <td style={{ padding: '12px 16px', color: 'var(--text-secondary)', fontSize: '13px' }}>{user.cms_created_at?.split('T')[0]}</td>
+                <td style={{ padding: '12px 16px', color: 'var(--text-secondary)', fontSize: '13px', whiteSpace: 'nowrap' }}>{user.cms_created_at?.split('T')[0]}</td>
                 <td style={{ padding: '12px 16px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '6px' }}>
                     {currentUser?.role === 'superadmin' && (
@@ -481,27 +505,19 @@ export default function Users() {
           </tbody>
         </table>
       </div>
+      </>)}
 
-      {/* Create User Modal */}
+      {/* Add User Form */}
       {showCreateModal && (
-        <div style={{
-          position: 'fixed',
-          inset: 0,
-          background: 'rgba(0, 0, 0, 0.5)',
-          backdropFilter: 'blur(4px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 50
-        }}>
+        <div style={{ width: '100%' }}>
           <div style={{
             background: 'var(--bg-primary)',
             borderRadius: '16px',
             width: '100%',
-            maxWidth: '500px',
-            maxHeight: '90vh',
-            overflow: 'hidden',
-            boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)'
+            maxWidth: '640px',
+            border: '1px solid var(--border-color)',
+            boxShadow: '0 4px 20px rgba(0, 0, 0, 0.08)',
+            overflow: 'hidden'
           }}>
             <div style={{
               padding: '24px',
@@ -514,7 +530,7 @@ export default function Users() {
               <button
                 onClick={() => {
                   setShowCreateModal(false)
-                  setFormData({ username: '', email: '', password: '', first_name: '', last_name: '', phone: '', country: '', role: 'user' })
+                  setFormData({ email: '', phone: '', country: '', role: 'user' })
                 }}
                 style={{
                   padding: '8px',
@@ -540,34 +556,6 @@ export default function Users() {
             </div>
             <div style={{ padding: '24px', overflowY: 'auto', maxHeight: 'calc(90vh - 140px)' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: 'var(--text-secondary)', marginBottom: '8px' }}>Username *</label>
-                  <input
-                    type="text"
-                    name="username"
-                    value={formData.username}
-                    onChange={handleInputChange}
-                    placeholder="Enter username..."
-                    style={{
-                      width: '100%',
-                      padding: '12px 16px',
-                      background: 'var(--bg-secondary)',
-                      border: '1px solid var(--border-color)',
-                      borderRadius: '12px',
-                      outline: 'none',
-                      fontSize: '14px',
-                      transition: 'all 0.2s ease'
-                    }}
-                    onFocus={(e) => {
-                      e.currentTarget.style.borderColor = '#7c3aed'
-                      e.currentTarget.style.boxShadow = '0 0 0 3px rgba(124, 58, 237, 0.1)'
-                    }}
-                    onBlur={(e) => {
-                      e.currentTarget.style.borderColor = 'var(--border-color)'
-                      e.currentTarget.style.boxShadow = 'none'
-                    }}
-                  />
-                </div>
                 <div>
                   <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: 'var(--text-secondary)', marginBottom: '8px' }}>Email *</label>
                   <input
@@ -595,92 +583,6 @@ export default function Users() {
                       e.currentTarget.style.boxShadow = 'none'
                     }}
                   />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: 'var(--text-secondary)', marginBottom: '8px' }}>Password *</label>
-                  <input
-                    type="password"
-                    name="password"
-                    value={formData.password}
-                    onChange={handleInputChange}
-                    placeholder="Enter password..."
-                    style={{
-                      width: '100%',
-                      padding: '12px 16px',
-                      background: 'var(--bg-secondary)',
-                      border: '1px solid var(--border-color)',
-                      borderRadius: '12px',
-                      outline: 'none',
-                      fontSize: '14px',
-                      transition: 'all 0.2s ease'
-                    }}
-                    onFocus={(e) => {
-                      e.currentTarget.style.borderColor = '#7c3aed'
-                      e.currentTarget.style.boxShadow = '0 0 0 3px rgba(124, 58, 237, 0.1)'
-                    }}
-                    onBlur={(e) => {
-                      e.currentTarget.style.borderColor = 'var(--border-color)'
-                      e.currentTarget.style.boxShadow = 'none'
-                    }}
-                  />
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: 'var(--text-secondary)', marginBottom: '8px' }}>First Name</label>
-                    <input
-                      type="text"
-                      name="first_name"
-                      value={formData.first_name}
-                      onChange={handleInputChange}
-                      placeholder="First name..."
-                      style={{
-                        width: '100%',
-                        padding: '12px 16px',
-                        background: 'var(--bg-secondary)',
-                        border: '1px solid var(--border-color)',
-                        borderRadius: '12px',
-                        outline: 'none',
-                        fontSize: '14px',
-                        transition: 'all 0.2s ease'
-                      }}
-                      onFocus={(e) => {
-                        e.currentTarget.style.borderColor = '#7c3aed'
-                        e.currentTarget.style.boxShadow = '0 0 0 3px rgba(124, 58, 237, 0.1)'
-                      }}
-                      onBlur={(e) => {
-                        e.currentTarget.style.borderColor = 'var(--border-color)'
-                        e.currentTarget.style.boxShadow = 'none'
-                      }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: 'var(--text-secondary)', marginBottom: '8px' }}>Last Name</label>
-                    <input
-                      type="text"
-                      name="last_name"
-                      value={formData.last_name}
-                      onChange={handleInputChange}
-                      placeholder="Last name..."
-                      style={{
-                        width: '100%',
-                        padding: '12px 16px',
-                        background: 'var(--bg-secondary)',
-                        border: '1px solid var(--border-color)',
-                        borderRadius: '12px',
-                        outline: 'none',
-                        fontSize: '14px',
-                        transition: 'all 0.2s ease'
-                      }}
-                      onFocus={(e) => {
-                        e.currentTarget.style.borderColor = '#7c3aed'
-                        e.currentTarget.style.boxShadow = '0 0 0 3px rgba(124, 58, 237, 0.1)'
-                      }}
-                      onBlur={(e) => {
-                        e.currentTarget.style.borderColor = 'var(--border-color)'
-                        e.currentTarget.style.boxShadow = 'none'
-                      }}
-                    />
-                  </div>
                 </div>
                 <div>
                   <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: 'var(--text-secondary)', marginBottom: '8px' }}>Phone Number</label>
@@ -712,12 +614,10 @@ export default function Users() {
                 </div>
                 <div>
                   <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: 'var(--text-secondary)', marginBottom: '8px' }}>Country</label>
-                  <input
-                    type="text"
+                  <select
                     name="country"
                     value={formData.country}
                     onChange={handleInputChange}
-                    placeholder="Enter country code (e.g., US, UK, NG)..."
                     style={{
                       width: '100%',
                       padding: '12px 16px',
@@ -726,6 +626,8 @@ export default function Users() {
                       borderRadius: '12px',
                       outline: 'none',
                       fontSize: '14px',
+                      color: 'var(--text-primary)',
+                      cursor: 'pointer',
                       transition: 'all 0.2s ease'
                     }}
                     onFocus={(e) => {
@@ -736,7 +638,15 @@ export default function Users() {
                       e.currentTarget.style.borderColor = 'var(--border-color)'
                       e.currentTarget.style.boxShadow = 'none'
                     }}
-                  />
+                  >
+                    <option value="">Select country...</option>
+                    {formData.country && !COUNTRY_CODES.some(([, code]) => code === formData.country) && (
+                      <option value={formData.country}>{formData.country}</option>
+                    )}
+                    {COUNTRY_CODES.map(([name, code]) => (
+                      <option key={code} value={code}>{name} ({code})</option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: 'var(--text-secondary)', marginBottom: '8px' }}>Role</label>
@@ -775,7 +685,7 @@ export default function Users() {
               <button
                 onClick={() => {
                   setShowCreateModal(false)
-                  setFormData({ username: '', email: '', password: '', first_name: '', last_name: '', phone: '', country: '', role: 'user' })
+                  setFormData({ email: '', phone: '', country: '', role: 'user' })
                 }}
                 style={{
                   padding: '10px 20px',
