@@ -1,4 +1,5 @@
 import { useState, useEffect, useContext } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   Users,
   FileText,
@@ -10,14 +11,12 @@ import {
   TrendingUp,
   ExternalLink,
   Filter,
-  Search,
   Plus,
   Mic,
   Image as ImageIcon,
   ShoppingBag,
   CheckCircle,
-  Clock,
-  AlertCircle,
+    AlertCircle,
   MoreHorizontal,
   ArrowUp,
   ArrowDown,
@@ -25,17 +24,30 @@ import {
   Edit,
   Trash2
 } from 'lucide-react'
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, PieChart, Pie, Cell } from 'recharts'
 import { ThemeContext } from '../contexts/LayoutContexts'
 import api from '../services/api'
 
 const ACTIVITY_ICONS = { FileText, BookOpen, Calendar, Users, Mic, ImageIcon, ShoppingBag, Eye, DollarSign, Home, Edit, Trash2 }
 
+function timeAgo(dateStr) {
+  const then = new Date(dateStr).getTime()
+  if (isNaN(then)) return ''
+  const diff = Date.now() - then
+  const mins = Math.floor(diff / 60000)
+  if (mins < 1) return 'just now'
+  if (mins < 60) return `${mins}m ago`
+  const hours = Math.floor(mins / 60)
+  if (hours < 24) return `${hours}h ago`
+  const days = Math.floor(hours / 24)
+  if (days < 7) return `${days}d ago`
+  return new Date(dateStr).toLocaleDateString()
+}
+
 export default function Overview() {
   const { isDarkMode } = useContext(ThemeContext)
+  const navigate = useNavigate()
   const [loading, setLoading] = useState(true)
   const [dateRange, setDateRange] = useState('Last 30 Days')
-  const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
 
   // Statistics data
@@ -50,26 +62,21 @@ export default function Overview() {
     totalRevenue: 0
   })
 
-  // Website analytics data
-  const [analyticsData, setAnalyticsData] = useState([])
-  const [analyticsMetrics, setAnalyticsMetrics] = useState({
-    totalPageViews: 0,
-    uniqueVisitors: 0,
-    avgEngagementTime: '0m 0s'
-  })
-
-  // Revenue data
-  const [revenueData, setRevenueData] = useState([])
-  const [revenueBreakdown, setRevenueBreakdown] = useState([])
+  // Pending writer applications
+  const [pendingApplications, setPendingApplications] = useState([])
+  const [pendingListings, setPendingListings] = useState([])
 
   // Recent content
   const [recentContent, setRecentContent] = useState([])
 
-  // Pending tasks
-  const [pendingTasks, setPendingTasks] = useState([])
+  // Active & scheduled ads
+  const [activeAds, setActiveAds] = useState([])
 
   // Recent activity
   const [recentActivity, setRecentActivity] = useState([])
+
+  // Recent member registrations
+  const [recentRegistrations, setRecentRegistrations] = useState([])
 
   useEffect(() => {
     fetchOverviewData()
@@ -92,29 +99,55 @@ export default function Overview() {
         totalRevenue: 0
       })
 
-      // Set analytics data
-      setAnalyticsData(data.analytics?.chartData || [])
-      setAnalyticsMetrics(data.analytics?.metrics || {
-        totalPageViews: 0,
-        uniqueVisitors: 0,
-        avgEngagementTime: '0m 0s'
-      })
-
-      // Set revenue data
-      setRevenueData(data.revenue?.chartData || [])
-      setRevenueBreakdown(data.revenue?.breakdown || [])
-
       // Set recent content
       setRecentContent(data.recentContent || [])
 
-      // Set pending tasks
-      setPendingTasks(data.pendingTasks || [])
+      // Fetch active & scheduled ads
+      try {
+        const ads = await api.get('/advertisements', true)
+        const now = new Date()
+        const relevant = (Array.isArray(ads) ? ads : []).filter(ad => {
+          const start = ad.start_date || ad.startDate
+          const isScheduled = start && new Date(start) > now
+          return ad.active || isScheduled
+        }).slice(0, 3)
+        setActiveAds(relevant)
+      } catch (adsError) {
+        console.error('Failed to fetch advertisements:', adsError)
+      }
 
       // Set recent activity
-      setRecentActivity((data.recentActivity || []).map(a => ({
+      setRecentActivity((data.recentActivity || []).slice(0, 3).map(a => ({
         ...a,
         icon: ACTIVITY_ICONS[a.icon] || FileText
       })))
+
+      // Fetch recent member registrations
+      try {
+        const regs = await api.get('/notifications/recent-registrations', true)
+        setRecentRegistrations((Array.isArray(regs) ? regs : []).slice(0, 3))
+      } catch (regError) {
+        console.error('Failed to fetch recent registrations:', regError)
+      }
+
+      // Fetch pending writer applications
+      try {
+        const apps = await api.get('/write-applications', true)
+        const pending = (Array.isArray(apps) ? apps : []).filter(a =>
+          ['pending', 'new'].includes(a.status)
+        ).slice(0, 3)
+        setPendingApplications(pending)
+      } catch (appError) {
+        console.error('Failed to fetch pending applications:', appError)
+      }
+
+      // Fetch pending marketplace listings
+      try {
+        const listings = await api.get('/listings?status=pending', true)
+        setPendingListings((Array.isArray(listings) ? listings : []).slice(0, 3))
+      } catch (listingError) {
+        console.error('Failed to fetch pending listings:', listingError)
+      }
 
       setLoading(false)
     } catch (error) {
@@ -164,12 +197,9 @@ export default function Overview() {
     }
   }
 
-  const filteredContent = recentContent.filter(item => {
-    const matchesSearch = item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         item.author.toLowerCase().includes(searchQuery.toLowerCase())
-    const matchesStatus = statusFilter === 'All' || item.status === statusFilter
-    return matchesSearch && matchesStatus
-  })
+  const filteredContent = recentContent.filter(item =>
+    statusFilter === 'All' || item.status === statusFilter
+  )
 
   if (loading) {
     return (
@@ -198,7 +228,7 @@ export default function Overview() {
 
   return (
     <div style={{
-      padding: '24px 32px',
+      padding: '0 32px 24px',
       background: isDarkMode ? '#0f172a' : '#ffffff',
       minHeight: '100vh'
     }}>
@@ -207,7 +237,7 @@ export default function Overview() {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        marginBottom: '20px',
+        marginBottom: '14px',
         flexWrap: 'wrap',
         gap: '16px'
       }}>
@@ -314,7 +344,7 @@ export default function Overview() {
             style={{
               background: isDarkMode ? '#1e293b' : 'white',
               borderRadius: '12px',
-              padding: '14px',
+              padding: '8px 10px',
               border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
               boxShadow: '0 1px 3px rgba(0, 0, 0, 0.05)',
               transition: 'all 0.2s ease'
@@ -328,52 +358,55 @@ export default function Overview() {
               e.currentTarget.style.boxShadow = '0 1px 3px rgba(0, 0, 0, 0.05)'
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '2px' }}>
               <div style={{
-                width: '32px',
-                height: '32px',
+                width: '22px',
+                height: '22px',
                 background: '#f5f3ff',
-                borderRadius: '8px',
+                borderRadius: '6px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center'
               }}>
-                <stat.icon style={{ width: '16px', height: '16px', color: '#8b5cf6' }} />
+                <stat.icon style={{ width: '12px', height: '12px', color: '#8b5cf6' }} />
               </div>
               {stat.change && (
                 <div style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '3px',
-                  padding: '3px 6px',
+                  gap: '2px',
+                  padding: '1px 4px',
                   background: '#dcfce7',
                   borderRadius: '4px'
                 }}>
-                  <ArrowUp style={{ width: '10px', height: '10px', color: '#166534' }} />
-                  <span style={{ fontSize: '11px', fontWeight: '600', color: '#166534' }}>{stat.change}</span>
+                  <ArrowUp style={{ width: '8px', height: '8px', color: '#166534' }} />
+                  <span style={{ fontSize: '9px', fontWeight: '600', color: '#166534' }}>{stat.change}</span>
                 </div>
               )}
             </div>
-            <p style={{
-              fontSize: '12px',
-              color: isDarkMode ? '#94a3b8' : '#64748b',
-              marginBottom: '6px',
-              fontWeight: '500'
-            }}>
-              {stat.label}
-            </p>
-            <h3 style={{
-              fontSize: '22px',
-              fontWeight: '700',
-              color: isDarkMode ? '#f1f5f9' : '#0f172a',
-              marginBottom: '3px'
-            }}>
-              {stat.value}
-            </h3>
-            {stat.changeLabel && (
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
+              <h3 style={{
+                fontSize: '16px',
+                fontWeight: '700',
+                color: isDarkMode ? '#f1f5f9' : '#0f172a',
+                margin: 0
+              }}>
+                {stat.value}
+              </h3>
               <p style={{
                 fontSize: '10px',
-                color: isDarkMode ? '#64748b' : '#94a3b8'
+                color: isDarkMode ? '#94a3b8' : '#64748b',
+                fontWeight: '500',
+                margin: 0
+              }}>
+                {stat.label}
+              </p>
+            </div>
+            {stat.changeLabel && (
+              <p style={{
+                fontSize: '9px',
+                color: isDarkMode ? '#64748b' : '#94a3b8',
+                margin: '1px 0 0'
               }}>
                 {stat.changeLabel}
               </p>
@@ -386,22 +419,22 @@ export default function Overview() {
       <div style={{
         background: isDarkMode ? '#1e293b' : 'white',
         borderRadius: '12px',
-        padding: '16px',
+        padding: '12px 16px',
         border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
         marginBottom: '32px'
       }}>
         <h2 style={{
-          fontSize: '16px',
+          fontSize: '14px',
           fontWeight: '700',
           color: isDarkMode ? '#f1f5f9' : '#0f172a',
-          marginBottom: '14px'
+          marginBottom: '10px'
         }}>
           Quick Actions
         </h2>
         <div style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))',
-          gap: '12px'
+          gridTemplateColumns: 'repeat(auto-fit, minmax(90px, 1fr))',
+          gap: '8px'
         }}>
           {quickActions.map((action, index) => (
             <a
@@ -411,10 +444,10 @@ export default function Overview() {
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
-                gap: '8px',
-                padding: '14px',
+                gap: '5px',
+                padding: '8px 6px',
                 background: isDarkMode ? '#0f172a' : '#f8fafc',
-                borderRadius: '10px',
+                borderRadius: '8px',
                 border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
                 textDecoration: 'none',
                 transition: 'all 0.2s ease'
@@ -429,18 +462,18 @@ export default function Overview() {
               }}
             >
               <div style={{
-                width: '30px',
-                height: '30px',
+                width: '24px',
+                height: '24px',
                 background: '#f5f3ff',
-                borderRadius: '8px',
+                borderRadius: '6px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center'
               }}>
-                <action.icon style={{ width: '15px', height: '15px', color: '#8b5cf6' }} />
+                <action.icon style={{ width: '13px', height: '13px', color: '#8b5cf6' }} />
               </div>
               <span style={{
-                fontSize: '12px',
+                fontSize: '10px',
                 fontWeight: '600',
                 color: isDarkMode ? '#f1f5f9' : '#0f172a',
                 textAlign: 'center'
@@ -456,7 +489,7 @@ export default function Overview() {
       <div style={{
         background: isDarkMode ? '#1e293b' : 'white',
         borderRadius: '16px',
-        padding: '24px',
+        padding: '16px 20px',
         border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
         marginBottom: '32px'
       }}>
@@ -464,12 +497,12 @@ export default function Overview() {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          marginBottom: '20px',
+          marginBottom: '12px',
           flexWrap: 'wrap',
-          gap: '16px'
+          gap: '12px'
         }}>
           <h2 style={{
-            fontSize: '18px',
+            fontSize: '16px',
             fontWeight: '700',
             color: isDarkMode ? '#f1f5f9' : '#0f172a'
           }}>
@@ -480,36 +513,6 @@ export default function Overview() {
             gap: '12px',
             flexWrap: 'wrap'
           }}>
-            <div style={{
-              position: 'relative',
-              width: '250px'
-            }}>
-              <Search style={{
-                position: 'absolute',
-                left: '12px',
-                top: '50%',
-                transform: 'translateY(-50%)',
-                width: '16px',
-                height: '16px',
-                color: '#94a3b8'
-              }} />
-              <input
-                type="text"
-                placeholder="Search content..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '8px 12px 8px 36px',
-                  borderRadius: '8px',
-                  border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                  background: isDarkMode ? '#0f172a' : '#f8fafc',
-                  fontSize: '13px',
-                  color: isDarkMode ? '#f1f5f9' : '#0f172a',
-                  outline: 'none'
-                }}
-              />
-            </div>
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
@@ -544,9 +547,9 @@ export default function Overview() {
                 borderBottom: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0'
               }}>
                 <th style={{
-                  padding: '12px',
+                  padding: '8px 10px',
                   textAlign: 'left',
-                  fontSize: '12px',
+                  fontSize: '11px',
                   fontWeight: '600',
                   color: isDarkMode ? '#94a3b8' : '#64748b',
                   textTransform: 'uppercase'
@@ -554,9 +557,9 @@ export default function Overview() {
                   Title
                 </th>
                 <th style={{
-                  padding: '12px',
+                  padding: '8px 10px',
                   textAlign: 'left',
-                  fontSize: '12px',
+                  fontSize: '11px',
                   fontWeight: '600',
                   color: isDarkMode ? '#94a3b8' : '#64748b',
                   textTransform: 'uppercase'
@@ -564,9 +567,9 @@ export default function Overview() {
                   Type
                 </th>
                 <th style={{
-                  padding: '12px',
+                  padding: '8px 10px',
                   textAlign: 'left',
-                  fontSize: '12px',
+                  fontSize: '11px',
                   fontWeight: '600',
                   color: isDarkMode ? '#94a3b8' : '#64748b',
                   textTransform: 'uppercase'
@@ -574,9 +577,9 @@ export default function Overview() {
                   Author
                 </th>
                 <th style={{
-                  padding: '12px',
+                  padding: '8px 10px',
                   textAlign: 'left',
-                  fontSize: '12px',
+                  fontSize: '11px',
                   fontWeight: '600',
                   color: isDarkMode ? '#94a3b8' : '#64748b',
                   textTransform: 'uppercase'
@@ -584,9 +587,9 @@ export default function Overview() {
                   Category
                 </th>
                 <th style={{
-                  padding: '12px',
+                  padding: '8px 10px',
                   textAlign: 'left',
-                  fontSize: '12px',
+                  fontSize: '11px',
                   fontWeight: '600',
                   color: isDarkMode ? '#94a3b8' : '#64748b',
                   textTransform: 'uppercase'
@@ -594,9 +597,9 @@ export default function Overview() {
                   Status
                 </th>
                 <th style={{
-                  padding: '12px',
+                  padding: '8px 10px',
                   textAlign: 'left',
-                  fontSize: '12px',
+                  fontSize: '11px',
                   fontWeight: '600',
                   color: isDarkMode ? '#94a3b8' : '#64748b',
                   textTransform: 'uppercase'
@@ -604,9 +607,9 @@ export default function Overview() {
                   Last Updated
                 </th>
                 <th style={{
-                  padding: '12px',
+                  padding: '8px 10px',
                   textAlign: 'left',
-                  fontSize: '12px',
+                  fontSize: '11px',
                   fontWeight: '600',
                   color: isDarkMode ? '#94a3b8' : '#64748b',
                   textTransform: 'uppercase'
@@ -617,7 +620,7 @@ export default function Overview() {
             </thead>
             <tbody>
               {filteredContent.length > 0 ? (
-                filteredContent.map((item) => {
+                filteredContent.slice(0, 3).map((item) => {
                   const statusColors = getStatusColor(item.status)
                   return (
                     <tr
@@ -627,36 +630,36 @@ export default function Overview() {
                       }}
                     >
                       <td style={{
-                        padding: '12px',
-                        fontSize: '13px',
+                        padding: '8px 10px',
+                        fontSize: '12px',
                         color: isDarkMode ? '#f1f5f9' : '#0f172a',
                         fontWeight: '500'
                       }}>
                         {item.title}
                       </td>
                       <td style={{
-                        padding: '12px',
-                        fontSize: '13px',
+                        padding: '8px 10px',
+                        fontSize: '12px',
                         color: isDarkMode ? '#94a3b8' : '#64748b'
                       }}>
                         {item.type}
                       </td>
                       <td style={{
-                        padding: '12px',
-                        fontSize: '13px',
+                        padding: '8px 10px',
+                        fontSize: '12px',
                         color: isDarkMode ? '#94a3b8' : '#64748b'
                       }}>
                         {item.author}
                       </td>
                       <td style={{
-                        padding: '12px',
-                        fontSize: '13px',
+                        padding: '8px 10px',
+                        fontSize: '12px',
                         color: isDarkMode ? '#94a3b8' : '#64748b'
                       }}>
                         {item.category}
                       </td>
                       <td style={{
-                        padding: '12px'
+                        padding: '8px 10px'
                       }}>
                         <span style={{
                           padding: '4px 8px',
@@ -670,14 +673,14 @@ export default function Overview() {
                         </span>
                       </td>
                       <td style={{
-                        padding: '12px',
-                        fontSize: '13px',
+                        padding: '8px 10px',
+                        fontSize: '12px',
                         color: isDarkMode ? '#94a3b8' : '#64748b'
                       }}>
                         {item.lastUpdated}
                       </td>
                       <td style={{
-                        padding: '12px'
+                        padding: '8px 10px'
                       }}>
                         <button style={{
                           padding: '6px',
@@ -723,86 +726,94 @@ export default function Overview() {
         gap: '24px',
         marginBottom: '32px'
       }}>
-        {/* Pending Tasks */}
+        {/* Active & Scheduled Ads */}
         <div style={{
           background: isDarkMode ? '#1e293b' : 'white',
           borderRadius: '16px',
-          padding: '24px',
+          padding: '16px',
           border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0'
         }}>
           <h2 style={{
-            fontSize: '18px',
+            fontSize: '16px',
             fontWeight: '700',
             color: isDarkMode ? '#f1f5f9' : '#0f172a',
-            marginBottom: '20px'
+            marginBottom: '12px'
           }}>
-            Pending Tasks
+            Active & Scheduled Ads
           </h2>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {pendingTasks.length > 0 ? (
-              pendingTasks.map((task) => (
-                <div
-                  key={task.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '16px',
-                    background: isDarkMode ? '#0f172a' : '#f8fafc',
-                    borderRadius: '10px',
-                    border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0'
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <div style={{
-                      width: '36px',
-                      height: '36px',
-                      background: '#fef3c7',
-                      borderRadius: '8px',
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            {activeAds.length > 0 ? (
+              activeAds.map((ad) => {
+                const start = ad.start_date || ad.startDate
+                const end = ad.end_date || ad.endDate
+                const isScheduled = start && new Date(start) > new Date()
+                return (
+                  <div
+                    key={ad.id}
+                    style={{
                       display: 'flex',
                       alignItems: 'center',
-                      justifyContent: 'center'
+                      justifyContent: 'space-between',
+                      padding: '10px 12px',
+                      background: isDarkMode ? '#0f172a' : '#f8fafc',
+                      borderRadius: '8px',
+                      border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0'
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                      <div style={{
+                        width: '30px',
+                        height: '30px',
+                        background: isScheduled ? '#dbeafe' : '#dcfce7',
+                        borderRadius: '8px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0
+                      }}>
+                        <ImageIcon style={{ width: '15px', height: '15px', color: isScheduled ? '#1d4ed8' : '#166534' }} />
+                      </div>
+                      <div style={{ minWidth: 0 }}>
+                        <p style={{
+                          fontSize: '13px',
+                          fontWeight: '600',
+                          color: isDarkMode ? '#f1f5f9' : '#0f172a',
+                          marginBottom: '2px',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap'
+                        }}>
+                          {ad.title || ad.campaign_name || 'Advertisement'}
+                        </p>
+                        <p style={{
+                          fontSize: '11px',
+                          color: isDarkMode ? '#94a3b8' : '#64748b',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap'
+                        }}>
+                          {ad.advertiser_name || ad.advertiser || '-'}
+                          {start ? ` · ${new Date(start).toLocaleDateString()}` : ''}
+                          {end ? ` → ${new Date(end).toLocaleDateString()}` : ''}
+                        </p>
+                      </div>
+                    </div>
+                    <span style={{
+                      padding: '3px 8px',
+                      borderRadius: '10px',
+                      fontSize: '10px',
+                      fontWeight: '600',
+                      flexShrink: 0,
+                      background: isScheduled
+                        ? (isDarkMode ? 'rgba(59, 130, 246, 0.15)' : '#eff6ff')
+                        : (isDarkMode ? 'rgba(16, 185, 129, 0.15)' : '#ecfdf5'),
+                      color: isScheduled ? '#2563eb' : '#059669'
                     }}>
-                      <Clock style={{ width: '18px', height: '18px', color: '#92400e' }} />
-                    </div>
-                    <div>
-                      <p style={{
-                        fontSize: '14px',
-                        fontWeight: '600',
-                        color: isDarkMode ? '#f1f5f9' : '#0f172a',
-                        marginBottom: '2px'
-                      }}>
-                        {task.type}
-                      </p>
-                      <p style={{
-                        fontSize: '12px',
-                        color: isDarkMode ? '#94a3b8' : '#64748b'
-                      }}>
-                        {task.count} awaiting review
-                      </p>
-                    </div>
+                      {isScheduled ? 'Scheduled' : 'Active'}
+                    </span>
                   </div>
-                  <button style={{
-                    padding: '8px 12px',
-                    background: '#8b5cf6',
-                    color: 'white',
-                    border: 'none',
-                    borderRadius: '8px',
-                    fontSize: '12px',
-                    fontWeight: '600',
-                    cursor: 'pointer',
-                    transition: 'background 0.2s ease'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = '#7c3aed'
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = '#8b5cf6'
-                  }}>
-                    {task.action}
-                  </button>
-                </div>
-              ))
+                )
+              })
             ) : (
               <div style={{
                 padding: '32px',
@@ -817,7 +828,7 @@ export default function Overview() {
                   marginBottom: '12px',
                   margin: '0 auto 12px'
                 }} />
-                No pending tasks
+                No active or scheduled ads
               </div>
             )}
           </div>
@@ -827,18 +838,18 @@ export default function Overview() {
         <div style={{
           background: isDarkMode ? '#1e293b' : 'white',
           borderRadius: '16px',
-          padding: '24px',
+          padding: '16px',
           border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0'
         }}>
           <h2 style={{
-            fontSize: '18px',
+            fontSize: '16px',
             fontWeight: '700',
             color: isDarkMode ? '#f1f5f9' : '#0f172a',
-            marginBottom: '20px'
+            marginBottom: '12px'
           }}>
             Recent Activity
           </h2>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             {recentActivity.length > 0 ? (
               recentActivity.map((activity) => (
                 <div
@@ -846,16 +857,16 @@ export default function Overview() {
                   style={{
                     display: 'flex',
                     alignItems: 'flex-start',
-                    gap: '12px',
-                    padding: '12px',
+                    gap: '10px',
+                    padding: '8px 10px',
                     background: isDarkMode ? '#0f172a' : '#f8fafc',
-                    borderRadius: '10px',
+                    borderRadius: '8px',
                     border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0'
                   }}
                 >
                   <div style={{
-                    width: '36px',
-                    height: '36px',
+                    width: '30px',
+                    height: '30px',
                     background: '#f5f3ff',
                     borderRadius: '8px',
                     display: 'flex',
@@ -863,11 +874,11 @@ export default function Overview() {
                     justifyContent: 'center',
                     flexShrink: 0
                   }}>
-                    <activity.icon style={{ width: '18px', height: '18px', color: '#8b5cf6' }} />
+                    <activity.icon style={{ width: '15px', height: '15px', color: '#8b5cf6' }} />
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <p style={{
-                      fontSize: '13px',
+                      fontSize: '12px',
                       fontWeight: '500',
                       color: isDarkMode ? '#f1f5f9' : '#0f172a',
                       marginBottom: '2px',
@@ -878,14 +889,14 @@ export default function Overview() {
                       {activity.description}
                     </p>
                     <p style={{
-                      fontSize: '11px',
+                      fontSize: '10px',
                       color: isDarkMode ? '#94a3b8' : '#64748b'
                     }}>
                       by {activity.user}
                     </p>
                   </div>
                   <span style={{
-                    fontSize: '11px',
+                    fontSize: '10px',
                     color: isDarkMode ? '#64748b' : '#94a3b8',
                     flexShrink: 0,
                     whiteSpace: 'nowrap'
@@ -908,232 +919,394 @@ export default function Overview() {
         </div>
       </div>
 
-      {/* Website Performance */}
+      {/* Pending review items */}
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+        gap: '16px',
+        marginBottom: '32px'
+      }}>
+      {/* Recent Member Registrations */}
       <div style={{
         background: isDarkMode ? '#1e293b' : 'white',
         borderRadius: '12px',
-        padding: '16px',
+        padding: '12px 14px',
         border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-        marginBottom: '24px'
+        marginBottom: 0
       }}>
         <div style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          marginBottom: '16px',
+          marginBottom: '10px',
           flexWrap: 'wrap',
-          gap: '12px'
+          gap: '10px'
         }}>
           <h2 style={{
-            fontSize: '16px',
+            fontSize: '14px',
             fontWeight: '700',
             color: isDarkMode ? '#f1f5f9' : '#0f172a'
           }}>
-            Website Performance
+            Recent Member Registrations
           </h2>
-          <div style={{
-            display: 'flex',
-            gap: '12px',
-            flexWrap: 'wrap'
+          <span style={{
+            fontSize: '11px',
+            color: isDarkMode ? '#94a3b8' : '#64748b'
           }}>
-            <div>
-              <p style={{
-                fontSize: '11px',
-                color: isDarkMode ? '#94a3b8' : '#64748b',
-                marginBottom: '2px'
-              }}>
-                Total Page Views
-              </p>
-              <p style={{
-                fontSize: '15px',
-                fontWeight: '700',
-                color: isDarkMode ? '#f1f5f9' : '#0f172a'
-              }}>
-                {analyticsMetrics.totalPageViews.toLocaleString()}
-              </p>
-            </div>
-            <div>
-              <p style={{
-                fontSize: '11px',
-                color: isDarkMode ? '#94a3b8' : '#64748b',
-                marginBottom: '2px'
-              }}>
-                Unique Visitors
-              </p>
-              <p style={{
-                fontSize: '15px',
-                fontWeight: '700',
-                color: isDarkMode ? '#f1f5f9' : '#0f172a'
-              }}>
-                {analyticsMetrics.uniqueVisitors.toLocaleString()}
-              </p>
-            </div>
-            <div>
-              <p style={{
-                fontSize: '11px',
-                color: isDarkMode ? '#94a3b8' : '#64748b',
-                marginBottom: '2px'
-              }}>
-                Avg Engagement Time
-              </p>
-              <p style={{
-                fontSize: '15px',
-                fontWeight: '700',
-                color: isDarkMode ? '#f1f5f9' : '#0f172a'
-              }}>
-                {analyticsMetrics.avgEngagementTime}
-              </p>
-            </div>
-          </div>
+            Latest signups across CMS and website
+          </span>
         </div>
 
-        <div style={{ height: '220px' }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={analyticsData}>
-              <CartesianGrid strokeDasharray="3 3" stroke={isDarkMode ? '#334155' : '#e2e8f0'} />
-              <XAxis
-                dataKey="date"
-                stroke={isDarkMode ? '#94a3b8' : '#64748b'}
-                fontSize={11}
-              />
-              <YAxis
-                stroke={isDarkMode ? '#94a3b8' : '#64748b'}
-                fontSize={11}
-              />
-              <Tooltip
-                contentStyle={{
-                  background: isDarkMode ? '#1e293b' : 'white',
-                  border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                  borderRadius: '8px'
+        {recentRegistrations.length > 0 ? (
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            {recentRegistrations.map((member, index) => (
+              <div
+                key={`${member.source}-${member.id}`}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  padding: '8px 0',
+                  borderBottom: index < recentRegistrations.length - 1
+                    ? (isDarkMode ? '1px solid rgba(51, 65, 85, 0.5)' : '1px solid #f1f5f9')
+                    : 'none'
                 }}
-              />
-              <Line
-                type="monotone"
-                dataKey="visitors"
-                stroke="#8b5cf6"
-                strokeWidth={2}
-                dot={{ fill: '#8b5cf6' }}
-              />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
-
-      {/* Revenue Overview */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(350px, 1fr))',
-        gap: '16px',
-        marginBottom: '24px'
-      }}>
-        <div style={{
-          background: isDarkMode ? '#1e293b' : 'white',
-          borderRadius: '12px',
-          padding: '16px',
-          border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0'
-        }}>
-          <h2 style={{
-            fontSize: '16px',
-            fontWeight: '700',
-            color: isDarkMode ? '#f1f5f9' : '#0f172a',
-            marginBottom: '14px'
-          }}>
-            Revenue Overview
-          </h2>
-          <div style={{ height: '200px' }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={revenueData}>
-                <CartesianGrid strokeDasharray="3 3" stroke={isDarkMode ? '#334155' : '#e2e8f0'} />
-                <XAxis
-                  dataKey="month"
-                  stroke={isDarkMode ? '#94a3b8' : '#64748b'}
-                  fontSize={11}
-                />
-                <YAxis
-                  stroke={isDarkMode ? '#94a3b8' : '#64748b'}
-                  fontSize={11}
-                />
-                <Tooltip
-                  contentStyle={{
-                    background: isDarkMode ? '#1e293b' : 'white',
-                    border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                    borderRadius: '8px'
-                  }}
-                />
-                <Bar dataKey="revenue" fill="#8b5cf6" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        <div style={{
-          background: isDarkMode ? '#1e293b' : 'white',
-          borderRadius: '12px',
-          padding: '16px',
-          border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0'
-        }}>
-          <h2 style={{
-            fontSize: '16px',
-            fontWeight: '700',
-            color: isDarkMode ? '#f1f5f9' : '#0f172a',
-            marginBottom: '14px'
-          }}>
-            Revenue by Source
-          </h2>
-          <div style={{ height: '200px' }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={revenueBreakdown}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={50}
-                  outerRadius={85}
-                  paddingAngle={2}
-                  dataKey="value"
-                >
-                  {revenueBreakdown.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  contentStyle={{
-                    background: isDarkMode ? '#1e293b' : 'white',
-                    border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
-                    borderRadius: '8px'
-                  }}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-          <div style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: '10px',
-            marginTop: '12px'
-          }}>
-            {revenueBreakdown.map((item, index) => (
-              <div key={index} style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '5px'
-              }}>
+              >
                 <div style={{
-                  width: '8px',
-                  height: '8px',
+                  width: '30px',
+                  height: '30px',
                   borderRadius: '50%',
-                  background: item.color
-                }} />
-                <span style={{
-                  fontSize: '11px',
-                  color: isDarkMode ? '#94a3b8' : '#64748b'
+                  background: 'linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                  color: 'white',
+                  fontSize: '12px',
+                  fontWeight: '600'
                 }}>
-                  {item.name}
+                  {(member.name || member.email || '?').charAt(0).toUpperCase()}
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <p style={{
+                    fontSize: '13px',
+                    fontWeight: '600',
+                    color: isDarkMode ? '#f1f5f9' : '#0f172a',
+                    margin: 0,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap'
+                  }}>
+                    {member.name || 'Unknown'}
+                  </p>
+                  <p style={{
+                    fontSize: '11px',
+                    color: isDarkMode ? '#94a3b8' : '#64748b',
+                    margin: '1px 0 0',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap'
+                  }}>
+                    {member.email || '-'}
+                  </p>
+                </div>
+                <span style={{
+                  padding: '2px 8px',
+                  borderRadius: '10px',
+                  fontSize: '10px',
+                  fontWeight: '500',
+                  background: member.source === 'site'
+                    ? (isDarkMode ? 'rgba(16, 185, 129, 0.15)' : '#ecfdf5')
+                    : (isDarkMode ? 'rgba(124, 58, 237, 0.15)' : '#f5f3ff'),
+                  color: member.source === 'site' ? '#059669' : '#7c3aed',
+                  flexShrink: 0
+                }}>
+                  {member.source === 'site' ? 'Website' : 'CMS'}
+                </span>
+                <span style={{
+                  fontSize: '10px',
+                  color: isDarkMode ? '#64748b' : '#94a3b8',
+                  flexShrink: 0,
+                  whiteSpace: 'nowrap'
+                }}>
+                  {timeAgo(member.created_at)}
                 </span>
               </div>
             ))}
           </div>
+        ) : (
+          <div style={{
+            padding: '32px',
+            textAlign: 'center',
+            fontSize: '13px',
+            color: isDarkMode ? '#94a3b8' : '#64748b'
+          }}>
+            No recent registrations
+          </div>
+        )}
+      </div>
+
+      {/* Pending Writer Applications */}
+      <div style={{
+        background: isDarkMode ? '#1e293b' : 'white',
+        borderRadius: '12px',
+        padding: '12px 14px',
+        border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
+        marginBottom: 0
+      }}>
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          marginBottom: '10px',
+          flexWrap: 'wrap',
+          gap: '10px'
+        }}>
+          <h2 style={{
+            fontSize: '14px',
+            fontWeight: '700',
+            color: isDarkMode ? '#f1f5f9' : '#0f172a'
+          }}>
+            Pending Writer Applications
+          </h2>
+          <button
+            onClick={() => navigate('/dashboard/pitch-applications')}
+            style={{
+              padding: '6px 14px',
+              background: 'transparent',
+              border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
+              borderRadius: '8px',
+              fontSize: '12px',
+              fontWeight: '500',
+              color: isDarkMode ? '#94a3b8' : '#64748b',
+              cursor: 'pointer'
+            }}
+          >
+            View all
+          </button>
         </div>
+
+        {pendingApplications.length > 0 ? (
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            {pendingApplications.map((app, index) => (
+              <div
+                key={app.id}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  padding: '8px 0',
+                  borderBottom: index < pendingApplications.length - 1
+                    ? (isDarkMode ? '1px solid rgba(51, 65, 85, 0.5)' : '1px solid #f1f5f9')
+                    : 'none'
+                }}
+              >
+                <div style={{
+                  width: '30px',
+                  height: '30px',
+                  borderRadius: '50%',
+                  background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                  color: 'white',
+                  fontSize: '12px',
+                  fontWeight: '600'
+                }}>
+                  {(app.full_name || app.email || '?').charAt(0).toUpperCase()}
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <p style={{
+                    fontSize: '13px',
+                    fontWeight: '600',
+                    color: isDarkMode ? '#f1f5f9' : '#0f172a',
+                    margin: 0,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap'
+                  }}>
+                    {app.full_name || 'Unknown'}
+                  </p>
+                  <p style={{
+                    fontSize: '11px',
+                    color: isDarkMode ? '#94a3b8' : '#64748b',
+                    margin: '1px 0 0',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap'
+                  }}>
+                    {app.email || '-'}{app.location ? ` · ${app.location}` : ''}
+                  </p>
+                </div>
+                <span style={{
+                  padding: '2px 8px',
+                  borderRadius: '10px',
+                  fontSize: '10px',
+                  fontWeight: '500',
+                  background: isDarkMode ? 'rgba(245, 158, 11, 0.15)' : '#fffbeb',
+                  color: '#d97706',
+                  flexShrink: 0
+                }}>
+                  {app.status || 'pending'}
+                </span>
+                <span style={{
+                  fontSize: '10px',
+                  color: isDarkMode ? '#64748b' : '#94a3b8',
+                  flexShrink: 0,
+                  whiteSpace: 'nowrap'
+                }}>
+                  {timeAgo(app.created_at)}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div style={{
+            padding: '32px',
+            textAlign: 'center',
+            fontSize: '13px',
+            color: isDarkMode ? '#94a3b8' : '#64748b'
+          }}>
+            No pending writer applications
+          </div>
+        )}
+      </div>
+
+      {/* Pending Marketplace Listings */}
+      <div style={{
+        background: isDarkMode ? '#1e293b' : 'white',
+        borderRadius: '12px',
+        padding: '12px 14px',
+        border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
+        marginBottom: 0
+      }}>
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          marginBottom: '10px',
+          flexWrap: 'wrap',
+          gap: '10px'
+        }}>
+          <h2 style={{
+            fontSize: '14px',
+            fontWeight: '700',
+            color: isDarkMode ? '#f1f5f9' : '#0f172a'
+          }}>
+            Pending Marketplace Listings
+          </h2>
+          <button
+            onClick={() => navigate('/dashboard/listings')}
+            style={{
+              padding: '6px 14px',
+              background: 'transparent',
+              border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
+              borderRadius: '8px',
+              fontSize: '12px',
+              fontWeight: '500',
+              color: isDarkMode ? '#94a3b8' : '#64748b',
+              cursor: 'pointer'
+            }}
+          >
+            View all
+          </button>
+        </div>
+
+        {pendingListings.length > 0 ? (
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            {pendingListings.map((listing, index) => {
+              const sellerName = [listing.first_name, listing.last_name].filter(Boolean).join(' ') || listing.username || listing.user_email || 'Unknown'
+              const onSale = listing.sale_price != null && listing.price != null && Number(listing.sale_price) < Number(listing.price)
+              const effectivePrice = onSale ? listing.sale_price : listing.price
+              const price = effectivePrice != null && effectivePrice !== ''
+                ? `${listing.currency || 'KES'} ${Number(effectivePrice).toLocaleString()}${onSale ? ` (was ${listing.currency || 'KES'} ${Number(listing.price).toLocaleString()})` : ''}`
+                : 'Free'
+              return (
+                <div
+                  key={listing.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    padding: '8px 0',
+                    borderBottom: index < pendingListings.length - 1
+                      ? (isDarkMode ? '1px solid rgba(51, 65, 85, 0.5)' : '1px solid #f1f5f9')
+                      : 'none'
+                  }}
+                >
+                  <div style={{
+                    width: '30px',
+                    height: '30px',
+                    borderRadius: '50%',
+                    background: 'linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                    color: 'white',
+                    fontSize: '12px',
+                    fontWeight: '600'
+                  }}>
+                    {(listing.title || '?').charAt(0).toUpperCase()}
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <p style={{
+                      fontSize: '13px',
+                      fontWeight: '600',
+                      color: isDarkMode ? '#f1f5f9' : '#0f172a',
+                      margin: 0,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap'
+                    }}>
+                      {listing.title || 'Untitled listing'}
+                    </p>
+                    <p style={{
+                      fontSize: '11px',
+                      color: isDarkMode ? '#94a3b8' : '#64748b',
+                      margin: '1px 0 0',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap'
+                    }}>
+                      {sellerName} · {listing.listing_type || 'listing'} · {price}
+                    </p>
+                  </div>
+                  <span style={{
+                    padding: '2px 8px',
+                    borderRadius: '10px',
+                    fontSize: '10px',
+                    fontWeight: '500',
+                    background: isDarkMode ? 'rgba(14, 165, 233, 0.15)' : '#f0f9ff',
+                    color: '#0284c7',
+                    flexShrink: 0
+                  }}>
+                    pending
+                  </span>
+                  <span style={{
+                    fontSize: '10px',
+                    color: isDarkMode ? '#64748b' : '#94a3b8',
+                    flexShrink: 0,
+                    whiteSpace: 'nowrap'
+                  }}>
+                    {timeAgo(listing.created_at)}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        ) : (
+          <div style={{
+            padding: '32px',
+            textAlign: 'center',
+            fontSize: '13px',
+            color: isDarkMode ? '#94a3b8' : '#64748b'
+          }}>
+            No pending marketplace listings
+          </div>
+        )}
+      </div>
       </div>
 
       <style>{`

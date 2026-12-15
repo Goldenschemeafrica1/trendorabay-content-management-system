@@ -102,6 +102,206 @@ const navigation = [
   { name: 'Email Templates', href: '/dashboard/email-templates', icon: MailIcon, notificationKey: null },
 ]
 
+function timeAgo(dateStr) {
+  const then = new Date(dateStr).getTime()
+  if (isNaN(then)) return ''
+  const diff = Date.now() - then
+  const mins = Math.floor(diff / 60000)
+  if (mins < 1) return 'just now'
+  if (mins < 60) return `${mins}m ago`
+  const hours = Math.floor(mins / 60)
+  if (hours < 24) return `${hours}h ago`
+  const days = Math.floor(hours / 24)
+  if (days < 7) return `${days}d ago`
+  return new Date(dateStr).toLocaleDateString()
+}
+
+function NotificationBell({ isDarkMode }) {
+  const [open, setOpen] = useState(false)
+  const [items, setItems] = useState([])
+  const [lastSeen, setLastSeen] = useState(() => Number(localStorage.getItem('notif_last_seen') || 0))
+  const ref = useRef(null)
+  const navigate = useNavigate()
+
+  const fetchFeed = async () => {
+    try {
+      const data = await api.get('/notifications/feed', true)
+      setItems(Array.isArray(data) ? data : [])
+      if (!localStorage.getItem('notif_last_seen')) {
+        const now = Date.now()
+        localStorage.setItem('notif_last_seen', String(now))
+        setLastSeen(now)
+      }
+    } catch (error) {
+      console.error('Failed to fetch notifications:', error)
+    }
+  }
+
+  useEffect(() => {
+    fetchFeed()
+    const interval = setInterval(fetchFeed, 60000)
+    return () => clearInterval(interval)
+  }, [])
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (ref.current && !ref.current.contains(event.target)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+
+  const unreadCount = items.filter(i => new Date(i.created_at).getTime() > lastSeen).length
+
+  const toggleOpen = () => {
+    setOpen(prev => {
+      if (!prev) {
+        const now = Date.now()
+        localStorage.setItem('notif_last_seen', String(now))
+        setLastSeen(now)
+      }
+      return !prev
+    })
+  }
+
+  const handleClick = (item) => {
+    setOpen(false)
+    if (item.link) navigate(item.link)
+  }
+
+  return (
+    <div style={{ position: 'relative' }} ref={ref}>
+      <button
+        onClick={toggleOpen}
+        style={{
+          position: 'relative',
+          padding: '10px',
+          background: open ? (isDarkMode ? 'rgba(51, 65, 85, 0.5)' : 'rgba(241, 245, 249, 1)') : 'transparent',
+          border: 'none',
+          borderRadius: '12px',
+          cursor: 'pointer',
+          transition: 'all 0.2s ease'
+        }}
+      >
+        <Bell style={{ width: '20px', height: '20px', color: '#64748b' }} />
+        {unreadCount > 0 && (
+          <span style={{
+            position: 'absolute',
+            bottom: '2px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width: '8px',
+            height: '8px',
+            background: '#ef4444',
+            borderRadius: '50%',
+            border: `2px solid ${isDarkMode ? '#0f172a' : 'white'}`,
+            boxShadow: '0 0 0 1px rgba(239, 68, 68, 0.3)'
+          }} />
+        )}
+        {unreadCount > 0 && (
+          <span style={{
+            position: 'absolute',
+            top: '4px',
+            right: '4px',
+            minWidth: '16px',
+            height: '16px',
+            padding: '0 4px',
+            background: '#ef4444',
+            borderRadius: '8px',
+            color: 'white',
+            fontSize: '10px',
+            fontWeight: '600',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center'
+          }}>
+            {unreadCount > 99 ? '99+' : unreadCount}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div style={{
+          position: 'fixed',
+          top: '72px',
+          right: '140px',
+          background: isDarkMode ? '#1e293b' : 'white',
+          borderRadius: '12px',
+          boxShadow: '0 10px 40px rgba(0, 0, 0, 0.15)',
+          border: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
+          width: '340px',
+          maxHeight: '420px',
+          overflowY: 'auto',
+          zIndex: 10000
+        }}>
+          <div style={{
+            padding: '14px 16px',
+            borderBottom: isDarkMode ? '1px solid #334155' : '1px solid #e2e8f0',
+            fontSize: '14px',
+            fontWeight: '600',
+            color: isDarkMode ? '#f1f5f9' : '#0f172a'
+          }}>
+            Notifications
+          </div>
+          {items.length === 0 ? (
+            <div style={{ padding: '24px 16px', textAlign: 'center', fontSize: '13px', color: isDarkMode ? '#94a3b8' : '#64748b' }}>
+              No notifications yet
+            </div>
+          ) : (
+            items.map((item) => {
+              const isUnread = new Date(item.created_at).getTime() > lastSeen
+              const TypeIcon = { user: UserPlus, pitch: Lightbulb, listing: ShoppingBag, ad: MailIcon }[item.icon]
+              return (
+                <div
+                  key={item.id}
+                  onClick={() => handleClick(item)}
+                  style={{
+                    padding: '12px 16px',
+                    cursor: 'pointer',
+                    borderBottom: isDarkMode ? '1px solid rgba(51, 65, 85, 0.5)' : '1px solid #f1f5f9',
+                    background: isUnread ? (isDarkMode ? 'rgba(124, 58, 237, 0.08)' : 'rgba(237, 233, 254, 0.6)') : 'transparent',
+                    transition: 'background 0.15s ease'
+                  }}
+                  onMouseEnter={(e) => { e.currentTarget.style.background = isDarkMode ? 'rgba(51, 65, 85, 0.5)' : 'rgba(241, 245, 249, 1)' }}
+                  onMouseLeave={(e) => { e.currentTarget.style.background = isUnread ? (isDarkMode ? 'rgba(124, 58, 237, 0.08)' : 'rgba(237, 233, 254, 0.6)') : 'transparent' }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
+                    <div style={{
+                      width: '32px',
+                      height: '32px',
+                      borderRadius: '50%',
+                      background: 'linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                      color: 'white'
+                    }}>
+                      {TypeIcon ? <TypeIcon size={15} /> : <span style={{ fontSize: '13px', fontWeight: '600' }}>{(item.name || '?').charAt(0).toUpperCase()}</span>}
+                    </div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <p style={{ fontSize: '13px', fontWeight: isUnread ? '600' : '500', color: isDarkMode ? '#f1f5f9' : '#0f172a', margin: 0 }}>
+                        {item.message}
+                      </p>
+                      <p style={{ fontSize: '11px', color: isDarkMode ? '#94a3b8' : '#64748b', margin: '2px 0 0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {item.email} · {timeAgo(item.created_at)}
+                      </p>
+                    </div>
+                    {isUnread && (
+                      <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#7c3aed', flexShrink: 0, marginTop: '4px' }} />
+                    )}
+                  </div>
+                </div>
+              )
+            })
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function HeaderContent({ userInitial, userName, userEmail, profileDropdownOpen, setProfileDropdownOpen, profileRef, handleLogout, hideHeader, isDarkMode, toggleTheme }) {
   const [searchQuery, setSearchQuery] = useState('')
   const navigate = useNavigate()
@@ -194,34 +394,7 @@ function HeaderContent({ userInitial, userName, userEmail, profileDropdownOpen, 
         >
           {isDarkMode ? <Sun style={{ width: '20px', height: '20px', color: '#64748b' }} /> : <Moon style={{ width: '20px', height: '20px', color: '#64748b' }} />}
         </button>
-        <button style={{
-          position: 'relative',
-          padding: '10px',
-          background: 'transparent',
-          border: 'none',
-          borderRadius: '12px',
-          cursor: 'pointer',
-          transition: 'all 0.2s ease'
-        }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.background = 'rgba(241, 245, 249, 1)'
-          e.currentTarget.style.boxShadow = '0 2px 8px rgba(0, 0, 0, 0.05)'
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.background = 'transparent'
-          e.currentTarget.style.boxShadow = 'none'
-        }}>
-          <Bell style={{ width: '20px', height: '20px', color: '#64748b' }} />
-          <span style={{
-            position: 'absolute',
-            top: '4px',
-            right: '4px',
-            width: '8px',
-            height: '8px',
-            background: '#ef4444',
-            borderRadius: '50%'
-          }}></span>
-        </button>
+        <NotificationBell isDarkMode={isDarkMode} />
         <div style={{ position: 'relative' }} ref={profileRef}>
           <div 
             style={{ 
@@ -438,7 +611,7 @@ export default function Layout() {
   // Fetch notification counts from backend
   const fetchNotificationCounts = async () => {
     try {
-      const counts = await api.get('/notifications/counts')
+      const counts = await api.get('/notifications/counts', true)
       setNotificationCounts(counts)
     } catch (error) {
       console.error('Failed to fetch notification counts:', error)

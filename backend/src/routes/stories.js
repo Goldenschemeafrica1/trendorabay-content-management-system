@@ -49,7 +49,8 @@ router.get('/', optionalAuth, async (req, res) => {
     }
 
     const [rows] = await db.query(`
-      SELECT s.*, a.name as author_name, c.name as category_name
+      SELECT s.*, a.name as author_name, c.name as category_name,
+             (SELECT COUNT(*) FROM likes l WHERE l.story_id = s.id) as likes
       FROM stories s
       LEFT JOIN authors a ON s.author_id = a.id
       LEFT JOIN categories c ON s.category_id = c.id
@@ -73,7 +74,8 @@ router.get('/', optionalAuth, async (req, res) => {
 router.get('/:id', optionalAuth, async (req, res) => {
   try {
     const [rows] = await db.query(`
-      SELECT s.*, a.name as author_name, c.name as category_name 
+      SELECT s.*, a.name as author_name, c.name as category_name,
+             (SELECT COUNT(*) FROM likes l WHERE l.story_id = s.id) as likes
       FROM stories s 
       LEFT JOIN authors a ON s.author_id = a.id 
       LEFT JOIN categories c ON s.category_id = c.id 
@@ -111,28 +113,24 @@ router.post('/', authenticate, isEditor, upload, storyValidation, async (req, re
     // Handle read_time - use provided value or default
     const finalReadTime = read_time && read_time.trim() !== '' ? read_time.trim() : '5 min read';
     
-    // Handle multiple image uploads
+    // Handle multiple image uploads (in parallel)
     const imageFields = ['cover_image', 'cover_image_2', 'cover_image_3', 'cover_image_4', 'cover_image_5', 'cover_image_6', 'cover_image_7', 'cover_image_8'];
-    const imageUrls = {};
-    
-    for (const fieldName of imageFields) {
+    const imageEntries = await Promise.all(imageFields.map(async (fieldName) => {
       const file = req.files?.[fieldName]?.[0];
-      if (file) {
-        if (useCloudinary) {
-          console.log(`Uploading ${fieldName} to Cloudinary...`);
-          imageUrls[fieldName] = await uploadFileToCloud(file, 'stories');
-          console.log(`Cloudinary upload result for ${fieldName}:`, imageUrls[fieldName]);
-        } else {
-          console.log(`Using local storage for ${fieldName}`);
-          imageUrls[fieldName] = file.location || `/uploads/stories/${file.filename}`;
-        }
-      } else {
-        imageUrls[fieldName] = null;
+      if (!file) return [fieldName, null];
+      if (useCloudinary) {
+        console.log(`Uploading ${fieldName} to Cloudinary...`);
+        const url = await uploadFileToCloud(file, 'stories');
+        console.log(`Cloudinary upload result for ${fieldName}:`, url);
+        return [fieldName, url];
       }
-    }
-    
+      console.log(`Using local storage for ${fieldName}`);
+      return [fieldName, file.location || `/uploads/stories/${file.filename}`];
+    }));
+    const imageUrls = Object.fromEntries(imageEntries);
+
     console.log('Final image URLs:', imageUrls);
-    
+
     // Find category_id from category name
     let category_id = null;
     if (category) {
@@ -141,7 +139,7 @@ router.post('/', authenticate, isEditor, upload, storyValidation, async (req, re
         category_id = categoryRows[0].id;
       }
     }
-    
+
     // Set published_at if status is published
     const published_at = status === 'published' ? new Date() : null;
     
@@ -180,39 +178,42 @@ router.put('/:id', authenticate, isEditor, storyIdValidation, upload, storyValid
     // Handle read_time - use provided value or default
     const finalReadTime = read_time && read_time.trim() !== '' ? read_time.trim() : '5 min read';
     
-    // Handle multiple image uploads
+    // Handle multiple image uploads (in parallel)
     const imageFields = ['cover_image', 'cover_image_2', 'cover_image_3', 'cover_image_4', 'cover_image_5', 'cover_image_6', 'cover_image_7', 'cover_image_8'];
-    const imageUrls = {};
-    
-    for (const fieldName of imageFields) {
+    const imageEntries = await Promise.all(imageFields.map(async (fieldName) => {
       const file = req.files?.[fieldName]?.[0];
-      if (file) {
-        if (useCloudinary) {
-          console.log(`Uploading ${fieldName} to Cloudinary...`);
-          imageUrls[fieldName] = await uploadFileToCloud(file, 'stories');
-          console.log(`Cloudinary upload result for ${fieldName}:`, imageUrls[fieldName]);
-        } else {
-          console.log(`Using local storage for ${fieldName}`);
-          imageUrls[fieldName] = file.location || `/uploads/stories/${file.filename}`;
-        }
-      } else {
-        imageUrls[fieldName] = null;
+      if (!file) return [fieldName, null];
+      if (useCloudinary) {
+        console.log(`Uploading ${fieldName} to Cloudinary...`);
+        const url = await uploadFileToCloud(file, 'stories');
+        console.log(`Cloudinary upload result for ${fieldName}:`, url);
+        return [fieldName, url];
       }
-    }
-    
+      console.log(`Using local storage for ${fieldName}`);
+      return [fieldName, file.location || `/uploads/stories/${file.filename}`];
+    }));
+    const imageUrls = Object.fromEntries(imageEntries);
+
     console.log('Final image URLs:', imageUrls);
     
     // Get current story to preserve existing images if no new ones are uploaded
-    const [currentStory] = await db.query('SELECT featured_image_url, featured_image_url_2, featured_image_url_3, featured_image_url_4, featured_image_url_5, featured_image_url_6, featured_image_url_7, featured_image_url_8, published_at FROM stories WHERE id = ?', [req.params.id]);
+    const [currentStory] = await db.query('SELECT slug, featured_image_url, featured_image_url_2, featured_image_url_3, featured_image_url_4, featured_image_url_5, featured_image_url_6, featured_image_url_7, featured_image_url_8, published_at FROM stories WHERE id = ?', [req.params.id]);
 
-    const final_image_url = imageUrls.cover_image || currentStory[0]?.featured_image_url;
-    const final_image_url_2 = imageUrls.cover_image_2 || currentStory[0]?.featured_image_url_2;
-    const final_image_url_3 = imageUrls.cover_image_3 || currentStory[0]?.featured_image_url_3;
-    const final_image_url_4 = imageUrls.cover_image_4 || currentStory[0]?.featured_image_url_4;
-    const final_image_url_5 = imageUrls.cover_image_5 || currentStory[0]?.featured_image_url_5;
-    const final_image_url_6 = imageUrls.cover_image_6 || currentStory[0]?.featured_image_url_6;
-    const final_image_url_7 = imageUrls.cover_image_7 || currentStory[0]?.featured_image_url_7;
-    const final_image_url_8 = imageUrls.cover_image_8 || currentStory[0]?.featured_image_url_8;
+    // Resolve each image: new upload wins, explicit remove flag clears it, otherwise keep existing
+    const resolveImage = (fieldName, existing) => {
+      if (imageUrls[fieldName]) return imageUrls[fieldName];
+      if (req.body[`remove_${fieldName}`] === 'true') return null;
+      return existing;
+    };
+
+    const final_image_url = resolveImage('cover_image', currentStory[0]?.featured_image_url);
+    const final_image_url_2 = resolveImage('cover_image_2', currentStory[0]?.featured_image_url_2);
+    const final_image_url_3 = resolveImage('cover_image_3', currentStory[0]?.featured_image_url_3);
+    const final_image_url_4 = resolveImage('cover_image_4', currentStory[0]?.featured_image_url_4);
+    const final_image_url_5 = resolveImage('cover_image_5', currentStory[0]?.featured_image_url_5);
+    const final_image_url_6 = resolveImage('cover_image_6', currentStory[0]?.featured_image_url_6);
+    const final_image_url_7 = resolveImage('cover_image_7', currentStory[0]?.featured_image_url_7);
+    const final_image_url_8 = resolveImage('cover_image_8', currentStory[0]?.featured_image_url_8);
     
     // Find category_id from category name
     let category_id = null;
@@ -233,8 +234,9 @@ router.put('/:id', authenticate, isEditor, storyIdValidation, upload, storyValid
     const featuredValue = featured === 'true' || featured === true ? 1 : 0;
     const isPinnedValue = is_pinned === 'true' || is_pinned === true ? 1 : 0;
 
-    // Regenerate slug from title
-    const slug = `${slugify(title)}-${Date.now()}`;
+    // Keep the existing slug so public story URLs (and their view counts) stay valid;
+    // only generate a new one if the story doesn't have one yet
+    const slug = currentStory[0]?.slug || `${slugify(title)}-${Date.now()}`;
 
     // Build update query
     const query = `UPDATE stories SET title = ?, slug = ?, content = ?, featured_image_url = ?, featured_image_url_2 = ?, featured_image_url_3 = ?, featured_image_url_4 = ?, featured_image_url_5 = ?, featured_image_url_6 = ?, featured_image_url_7 = ?, featured_image_url_8 = ?, author_id = ?, category_id = ?, country = ?, status = ?, featured = ?, published_at = ?, read_time = ?, display_section = ?, display_order = ?, priority = ?, display_start_date = ?, display_end_date = ?, is_pinned = ? WHERE id = ?`;

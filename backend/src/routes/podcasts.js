@@ -110,7 +110,7 @@ router.post('/', authenticate, isEditor, upload, async (req, res) => {
     res.status(201).json({ id: result.insertId, message: 'Podcast created successfully' });
   } catch (error) {
     console.error('Error creating podcast:', error);
-    res.status(500).json({ error: 'Failed to create podcast' });
+    res.status(500).json({ error: 'Failed to create podcast', details: error.message });
   }
 });
 

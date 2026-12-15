@@ -1,6 +1,7 @@
 import { useState, useEffect, useContext } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '../services/api'
+import { COUNTRIES } from '../lib/countries'
 import { HeaderVisibilityContext, SidebarVisibilityContext, ThemeContext } from '../contexts/LayoutContexts'
 
 export default function CreateOpportunity() {
@@ -314,12 +315,10 @@ export default function CreateOpportunity() {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
             <div>
               <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: isDarkMode ? '#94a3b8' : '#374151', marginBottom: '8px' }}>Country</label>
-              <input
-                type="text"
+              <select
                 name="country"
                 value={formData.country}
                 onChange={handleInputChange}
-                placeholder="Country"
                 style={{
                   width: '100%',
                   padding: '12px 16px',
@@ -329,6 +328,7 @@ export default function CreateOpportunity() {
                   outline: 'none',
                   fontSize: '14px',
                   color: isDarkMode ? '#f1f5f9' : '#0f172a',
+                  cursor: 'pointer',
                   transition: 'all 0.2s ease'
                 }}
                 onFocus={(e) => {
@@ -339,7 +339,15 @@ export default function CreateOpportunity() {
                   e.currentTarget.style.borderColor = isDarkMode ? '#334155' : '#e2e8f0'
                   e.currentTarget.style.boxShadow = 'none'
                 }}
-              />
+              >
+                <option value="">Select country...</option>
+                {formData.country && !COUNTRIES.includes(formData.country) && (
+                  <option value={formData.country}>{formData.country}</option>
+                )}
+                {COUNTRIES.map(country => (
+                  <option key={country} value={country}>{country}</option>
+                ))}
+              </select>
             </div>
             <div>
               <label style={{ display: 'block', fontSize: '14px', fontWeight: '500', color: isDarkMode ? '#94a3b8' : '#374151', marginBottom: '8px' }}>City</label>

@@ -1,4 +1,6 @@
 const multer = require('multer');
+const path = require('path');
+const fs = require('fs');
 const { uploadToCloudinary } = require('./cloudinary');
 const { uploadToS3 } = require('./s3');
 const cloudinary = require('cloudinary').v2;
@@ -102,13 +104,40 @@ const uploadFields = (fields, folder = 'uploads', maxSize = 100 * 1024 * 1024) =
   }).fields(fields);
 };
 
+// Save an in-memory upload to local disk (fallback when cloud storage rejects the file)
+const saveLocally = (file, folder = 'uploads') => {
+  const uploadDir = path.join(process.cwd(), 'uploads', folder);
+  fs.mkdirSync(uploadDir, { recursive: true });
+  const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+  const ext = path.extname(file.originalname || '') || '';
+  const filename = `${uniqueSuffix}${ext}`;
+  fs.writeFileSync(path.join(uploadDir, filename), file.buffer);
+  return `/uploads/${folder}/${filename}`;
+};
+
+// Cloudinary free plan rejects files over ~100MB; skip the attempt and go straight to disk
+const CLOUD_UPLOAD_MAX_SIZE = parseInt(process.env.CLOUD_UPLOAD_MAX_SIZE || String(100 * 1024 * 1024), 10);
+
 // Helper function to upload file to cloud storage (Cloudinary or S3)
 const uploadFileToCloud = async (file, folder = 'uploads') => {
-  if (useCloudinary) {
-    return await uploadToCloudinary(file, folder);
+  const tooLargeForCloud = file.size > CLOUD_UPLOAD_MAX_SIZE;
+  if (tooLargeForCloud) {
+    console.log(`File ${file.originalname} (${Math.round(file.size / 1024 / 1024)}MB) exceeds cloud upload limit, saving locally`);
+    return file.buffer ? saveLocally(file, folder) : null;
   }
-  if (useS3) {
-    return await uploadToS3(file, folder);
+  try {
+    if (useCloudinary) {
+      return await uploadToCloudinary(file, folder);
+    }
+    if (useS3) {
+      return await uploadToS3(file, folder);
+    }
+  } catch (error) {
+    console.error(`Cloud upload failed for ${file.originalname}, falling back to local storage:`, error.message);
+    if (file.buffer) {
+      return saveLocally(file, folder);
+    }
+    throw error;
   }
   return null;
 };
